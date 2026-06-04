@@ -156,14 +156,18 @@ Core rendering dependencies:
 ### Math
 
 `mdv/MathRenderer.swift` handles blocks that contain math delimiters. It parses
-inline `$...$` and display `$$...$$` expressions and renders formulas with
-`SwiftUIMath`.
+inline `$$...$$` and display `$$$...$$$` expressions and renders both inline
+and display formulas with `SwiftUIMath`.
 
 Display math is rendered at intrinsic width inside a horizontal scroll container
 so large formulas are not compressed by the article column width.
 
-This is a targeted pre-rendering path for Markdown blocks containing math. Blocks
-without math continue through the normal MarkdownUI pipeline.
+Inline and display formulas use the same Latin Modern math font. Inline math
+is interleaved with text in a custom wrapping flow layout so long paragraphs can
+wrap while each `$$...$$` formula remains a real `SwiftUIMath` view. Blocks with
+no math delimiters continue through MarkdownUI.
+
+This is a targeted pre-rendering path for Markdown blocks containing math.
 
 ### Code Blocks
 

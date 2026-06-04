@@ -2206,6 +2206,8 @@ struct ContentView: View {
     /// block-level tint for find feedback.
     @ViewBuilder
     private func blockView(block: String, idx: Int) -> some View {
+        let renderedBlock = smartTypographyEnabled ? smartenMarkdown(block) : block
+
         if shouldInlineHighlight(block: block, idx: idx) {
             // Find-highlight path: render straight punctuation. Smartening
             // here would shift character offsets and misalign the yellow
@@ -2214,14 +2216,14 @@ struct ContentView: View {
             // blocks; everything else still gets smart typography.
             Text(highlightedAttributedString(for: block, idx: idx))
                 .frame(maxWidth: .infinity, alignment: .leading)
-        } else if MathMarkdownParser.containsMath(block) {
+        } else if MathMarkdownParser.containsMath(renderedBlock) {
             MathMarkdownBlockView(
-                block: smartTypographyEnabled ? smartenMarkdown(block) : block,
+                block: renderedBlock,
                 theme: themes.current,
                 scale: themes.fontScale
             )
         } else {
-            Markdown(smartTypographyEnabled ? smartenMarkdown(block) : block)
+            Markdown(MathMarkdownParser.markdownByRenderingInlineMath(in: renderedBlock))
                 .markdownTheme(themes.current.markdownTheme(scale: themes.fontScale))
                 .markdownCodeSyntaxHighlighter(.mdv(theme: themes.current))
                 .markdownImageProvider(LocalImageProvider(

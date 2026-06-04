@@ -20,8 +20,9 @@ development without installing into `/Applications`.
 - Refresh the wiki manually when files are added, removed, or renamed.
 - Search across the currently opened wiki using SQLite FTS5.
 - Render Markdown with tables, links, blockquotes, code blocks, images, and
-  GitHub-style math notation.
-- Render LaTeX-style inline and display math with SwiftUIMath.
+  math notation.
+- Render LaTeX-style inline math with `$$...$$` and display math with
+  `$$$...$$$`.
 - Resolve relative image paths against the current Markdown document.
 - Preview images in a full-window overlay; dismiss with Escape or by clicking
   outside the image.
@@ -127,6 +128,23 @@ bin/mdv --version        # print the app version
 
 When opening a file, the GUI opens that file's parent directory as the active
 wiki and selects the file.
+
+## Math Syntax
+
+Inline math uses double-dollar delimiters:
+
+```md
+The ratio $$H/L$$ is a multiplicative stretch factor.
+```
+
+Display math uses triple-dollar delimiters:
+
+```md
+$$$
+\mathrm{SMA}_N\left((r_i-1)\times 100\right)
+=100\left(\mathrm{SMA}_N(r_i)-1\right)
+$$$
+```
 
 ## App Icon
 
