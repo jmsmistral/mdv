@@ -222,8 +222,8 @@ struct ContentView: View {
     @State private var hoveredHit: UUID? = nil
     @State private var globalSelectedHitIndex: Int? = nil
     @FocusState private var globalSearchFocused: Bool
-    @State private var themeMenuHovered = false
-    @State private var fontMenuHovered = false
+    @State private var themePickerVisible = false
+    @State private var fontPickerVisible = false
 
     private struct HelpReturnSnapshot {
         let root: URL
@@ -1149,37 +1149,48 @@ struct ContentView: View {
         }
     }
 
-    /// Toolbar pop-up menu for switching the document theme. Shows a paintpalette
-    /// icon (no label) so it stays visually unobtrusive next to the other toolbar
-    /// glyphs; the popup itself shows full theme names with a checkmark on the
-    /// active one. Selection persists via ThemeManager (@AppStorage).
+    /// Toolbar picker for switching the document theme. It is a regular toolbar
+    /// button that opens a popover instead of a SwiftUI Menu so it shares the
+    /// exact same hover chrome as the other toolbar icons.
     private var themeMenu: some View {
-        Menu {
-            // Toggle inside a Menu renders as a native macOS checked menu
-            // item (system-drawn checkmark, proper indentation for
-            // unselected siblings). The setter ignores `false` because
-            // you don't "uncheck" a theme — picking a different one is
-            // how you switch.
-            Toggle(ThemeManager.systemDisplayName, isOn: Binding(
-                get: { themes.selectedID == ThemeManager.systemID },
-                set: { picked in if picked { themes.setSelection(ThemeManager.systemID) } }
-            ))
-            Divider()
-            ForEach(MDVTheme.all) { theme in
-                Toggle(theme.name, isOn: Binding(
-                    get: { themes.selectedID == theme.id },
-                    set: { picked in if picked { themes.set(theme) } }
-                ))
-            }
+        Button {
+            themePickerVisible.toggle()
         } label: {
-            toolbarIcon(systemName: "paintpalette", isActive: themeMenuHovered)
+            toolbarIcon(systemName: "paintpalette", isActive: themePickerVisible)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
         .buttonStyle(.plain)
-        .fixedSize()
-        .onHover { themeMenuHovered = $0 }
+        .popover(isPresented: $themePickerVisible, arrowEdge: .bottom) {
+            themePickerPopover
+        }
         .help(themeMenuHelpText)
+    }
+
+    private var themePickerPopover: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            pickerRow(
+                title: ThemeManager.systemDisplayName,
+                subtitle: themes.selectedID == ThemeManager.systemID ? themes.current.name : nil,
+                isSelected: themes.selectedID == ThemeManager.systemID
+            ) {
+                themes.setSelection(ThemeManager.systemID)
+                themePickerVisible = false
+            }
+
+            Divider().padding(.vertical, 2)
+
+            ForEach(MDVTheme.all) { theme in
+                pickerRow(
+                    title: theme.name,
+                    subtitle: nil,
+                    isSelected: themes.selectedID == theme.id
+                ) {
+                    themes.set(theme)
+                    themePickerVisible = false
+                }
+            }
+        }
+        .padding(8)
+        .frame(width: 240)
     }
 
     private var themeMenuHelpText: String {
@@ -1190,36 +1201,44 @@ struct ContentView: View {
     }
 
     private var fontMenu: some View {
-        Menu {
-            Toggle("Theme Default", isOn: Binding(
-                get: { themes.selectedFontID == MDVFontOption.themeDefaultID },
-                set: { picked in if picked { themes.setFontSelection(MDVFontOption.themeDefaultID) } }
-            ))
-            Divider()
+        Button {
+            fontPickerVisible.toggle()
+        } label: {
+            toolbarIconText("A", isActive: fontPickerVisible)
+        }
+        .buttonStyle(.plain)
+        .popover(isPresented: $fontPickerVisible, arrowEdge: .bottom) {
+            fontPickerPopover
+        }
+        .help(fontMenuHelpText)
+    }
+
+    private var fontPickerPopover: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            pickerRow(
+                title: "Theme Default",
+                subtitle: themes.themeDefaultFontName,
+                isSelected: themes.selectedFontID == MDVFontOption.themeDefaultID
+            ) {
+                themes.setFontSelection(MDVFontOption.themeDefaultID)
+                fontPickerVisible = false
+            }
+
+            Divider().padding(.vertical, 2)
+
             ForEach(MDVFontOption.all) { option in
-                Toggle(isOn: Binding(
-                    get: { themes.selectedFontID == option.id },
-                    set: { picked in if picked { themes.setFontSelection(option.id) } }
-                )) {
-                    HStack {
-                        Text(option.name)
-                        if themes.isThemeDefaultFont(option) {
-                            Text("default")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                pickerRow(
+                    title: option.name,
+                    subtitle: themes.isThemeDefaultFont(option) ? "default" : nil,
+                    isSelected: themes.selectedFontID == option.id
+                ) {
+                    themes.setFontSelection(option.id)
+                    fontPickerVisible = false
                 }
             }
-        } label: {
-            toolbarIconText("A", isActive: fontMenuHovered)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .fixedSize()
-        .onHover { fontMenuHovered = $0 }
-        .help(fontMenuHelpText)
+        .padding(8)
+        .frame(width: 250)
     }
 
     private var fontMenuHelpText: String {
@@ -1241,6 +1260,20 @@ struct ContentView: View {
             Text(text)
                 .font(.system(size: 14, weight: .semibold))
         }
+    }
+
+    private func pickerRow(
+        title: String,
+        subtitle: String?,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        ToolbarPickerRow(
+            title: title,
+            subtitle: subtitle,
+            isSelected: isSelected,
+            action: action
+        )
     }
 
     private var findButton: some View {
@@ -3359,6 +3392,55 @@ private struct ToolbarIconChrome<Content: View>: View {
             return Color.primary.opacity(isHovered ? 0.18 : 0.12)
         }
         return isHovered ? Color.primary.opacity(0.10) : Color.clear
+    }
+}
+
+private struct ToolbarPickerRow: View {
+    let title: String
+    let subtitle: String?
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .opacity(isSelected ? 1 : 0)
+                    .frame(width: 16)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(backgroundFill)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+    }
+
+    private var backgroundFill: Color {
+        if isSelected {
+            return Color.primary.opacity(isHovered ? 0.13 : 0.08)
+        }
+        return isHovered ? Color.primary.opacity(0.08) : Color.clear
     }
 }
 
