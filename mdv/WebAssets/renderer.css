@@ -1,0 +1,238 @@
+:root {
+  color-scheme: light dark;
+  --mdv-bg: #ffffff;
+  --mdv-text: #111111;
+  --mdv-secondary: #666666;
+  --mdv-tertiary: #888888;
+  --mdv-heading: #000000;
+  --mdv-link: #1d6fe0;
+  --mdv-border: #dddddd;
+  --mdv-divider: #dddddd;
+  --mdv-code-bg: #f6f8fa;
+  --mdv-accent: #1d6fe0;
+  --mdv-find: rgba(255, 220, 70, 0.34);
+  --mdv-find-current: rgba(255, 220, 70, 0.58);
+  --mdv-body-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  --mdv-mono-font: "SF Mono", Menlo, Consolas, monospace;
+  --mdv-font-size: 17px;
+  --mdv-line-height: 1.58;
+  --mdv-article-max: 940px;
+  --mdv-article-padding: 48px;
+}
+
+@font-face {
+  font-family: "Besley";
+  src: url("../Besley-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Besley";
+  src: url("../Besley-SemiBold.otf") format("opentype");
+  font-weight: 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Besley";
+  src: url("../Besley-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Alegreya";
+  src: url("../Alegreya-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Alegreya";
+  src: url("../Alegreya-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "OpenDyslexic";
+  src: url("../OpenDyslexic-Regular.otf") format("opentype");
+  font-weight: 400;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "OpenDyslexic";
+  src: url("../OpenDyslexic-Bold.otf") format("opentype");
+  font-weight: 700;
+  font-style: normal;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--mdv-bg);
+  color: var(--mdv-text);
+  font-family: var(--mdv-body-font);
+  font-size: var(--mdv-font-size);
+  line-height: var(--mdv-line-height);
+}
+
+body {
+  overflow-y: auto;
+}
+
+#article {
+  box-sizing: border-box;
+  width: min(var(--mdv-article-max), 100%);
+  margin: 0 auto;
+  padding: 28px var(--mdv-article-padding) 80px;
+}
+
+#article.align-left {
+  width: 100%;
+  max-width: none;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.mdv-block {
+  border-radius: 4px;
+  padding: 2px 6px;
+  margin: 0 0 8px;
+  scroll-margin-top: 18px;
+}
+
+.mdv-block.mdv-hover {
+  background: color-mix(in srgb, var(--mdv-accent) 7%, transparent);
+}
+
+.mdv-block.mdv-find-hit {
+  background: rgba(255, 220, 70, 0.12);
+}
+
+.mdv-block.mdv-find-current {
+  background: rgba(255, 220, 70, 0.35);
+}
+
+.mdv-mark {
+  background: var(--mdv-find);
+  border-radius: 2px;
+}
+
+.mdv-mark-current {
+  background: var(--mdv-find-current);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  color: var(--mdv-heading);
+  line-height: 1.2;
+  margin: 24px 0 16px;
+  font-weight: 700;
+}
+
+h1 { font-size: 2em; }
+h2 { font-size: 1.55em; }
+h3 { font-size: 1.25em; }
+
+p,
+ul,
+ol,
+blockquote,
+pre,
+table {
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+
+a {
+  color: var(--mdv-link);
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.15em;
+}
+
+blockquote {
+  border-left: 4px solid var(--mdv-divider);
+  color: var(--mdv-secondary);
+  padding: 0.1px 0 0.1px 1em;
+}
+
+code {
+  font-family: var(--mdv-mono-font);
+  font-size: 0.92em;
+  background: var(--mdv-code-bg);
+  border-radius: 4px;
+  padding: 0.13em 0.32em;
+}
+
+pre {
+  background: var(--mdv-code-bg);
+  border: 1px solid var(--mdv-border);
+  border-radius: 7px;
+  overflow: auto;
+  padding: 14px 16px;
+}
+
+pre code {
+  display: block;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+}
+
+table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+
+th,
+td {
+  border: 1px solid var(--mdv-border);
+  padding: 6px 13px;
+}
+
+th {
+  font-weight: 700;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--mdv-divider);
+  margin: 24px 0;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+.mdv-remote-blocked,
+.mdv-missing-image {
+  display: inline-block;
+  border: 1px solid var(--mdv-border);
+  border-radius: 6px;
+  color: var(--mdv-secondary);
+  padding: 8px 10px;
+}
+
+.math-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 0 8px;
+}
+
+mjx-container[jax="SVG"][display="true"] {
+  min-width: max-content;
+}
+
+.mermaid {
+  overflow-x: auto;
+}

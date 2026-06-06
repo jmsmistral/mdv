@@ -1,14 +1,15 @@
-# mdv
+# <img src="MDV.png" alt="mdv" width="120">
 
 `mdv` is a native macOS Markdown viewer for a personal wiki or knowledge base.
 Instead of managing individual files one at a time, the app opens a folder,
 discovers Markdown documents recursively, and presents the collection as a
 searchable wiki.
 
-The project is built with SwiftUI and Swift Package Manager. It renders Markdown
-with native macOS controls, supports local images, math notation, syntax
-highlighting, bookmarks, themes, and a generated `.app` bundle for local
-development without installing into `/Applications`.
+The project is built with SwiftUI and Swift Package Manager. It keeps the app
+shell native and renders articles through bundled WebKit assets, supporting
+local images, math notation, syntax highlighting, bookmarks, themes, and a
+generated `.app` bundle for local development without installing into
+`/Applications`.
 
 ![mdv screenshot](MDV-SCREEN.png)
 
@@ -21,8 +22,10 @@ development without installing into `/Applications`.
 - Search across the currently opened wiki using SQLite FTS5.
 - Render Markdown with tables, links, blockquotes, code blocks, images, and
   math notation.
-- Render LaTeX-style inline math with `$$...$$` and display math with
-  `$$$...$$$`.
+- Render GitHub-compatible math with `$...$` or `\(...\)` inline delimiters,
+  and `$$...$$` block delimiters or `math` fences for display formulas.
+- Expand the rendered article width on wide displays so technical content and
+  inline math have more layout room.
 - Resolve relative image paths against the current Markdown document.
 - Preview images in a full-window overlay; dismiss with Escape or by clicking
   outside the image.
@@ -30,7 +33,7 @@ development without installing into `/Applications`.
 - Navigate bookmarks with `Command-1` through `Command-5`.
 - Track per-file scroll position and restore it when returning to a document.
 - Watch the current file for disk changes and reload it automatically.
-- Support built-in themes, typography controls, zoom, table-of-contents
+- Support built-in themes, persistent font overrides, zoom, table-of-contents
   navigation, and optional remote image loading.
 - Provide an optional command-line launcher script.
 
@@ -40,8 +43,8 @@ development without installing into `/Applications`.
 - Xcode or the Xcode Command Line Tools with Swift 5.9 or newer.
 - `make`, `swift`, `codesign`, and standard macOS utilities.
 
-The current package declares macOS 14 as its minimum platform because math
-rendering uses `gonzalezreal/swiftui-math`.
+The current package declares macOS 14 as its minimum platform for the native
+SwiftUI shell and bundled WebKit renderer.
 
 ## Build for Development
 
@@ -131,20 +134,31 @@ wiki and selects the file.
 
 ## Math Syntax
 
-Inline math uses double-dollar delimiters:
+Inline math uses GitHub-compatible delimiters:
 
 ```md
-The ratio $$H/L$$ is a multiplicative stretch factor.
+The ratio \(H/L\) is a multiplicative stretch factor.
 ```
 
-Display math uses triple-dollar delimiters:
+Display math uses double-dollar block delimiters:
 
 ```md
-$$$
+$$
 \mathrm{SMA}_N\left((r_i-1)\times 100\right)
 =100\left(\mathrm{SMA}_N(r_i)-1\right)
-$$$
+$$
 ```
+
+Inline formulas can be used in prose and list items:
+
+```md
+- $$E$$ = account equity
+- $$r$$ = risk per trade as a fraction of equity
+```
+
+The renderer uses bundled MathJax, matching GitHub-style math authoring. Wide
+display formulas keep their natural width and scroll horizontally instead of
+being compressed or wrapped.
 
 ## App Icon
 
@@ -178,14 +192,10 @@ into the app bundle.
 
 The app uses:
 
-- [swift-markdown-ui](https://github.com/gonzalezreal/swift-markdown-ui) for
-  Markdown rendering.
-- [swiftui-math](https://github.com/gonzalezreal/swiftui-math) for math
-  typesetting.
-- [SwiftTreeSitter](https://github.com/ChimeHQ/SwiftTreeSitter) and bundled
-  grammars for syntax highlighting.
-- [beautiful-mermaid-swift](https://github.com/lukilabs/beautiful-mermaid-swift)
-  for Mermaid rendering support.
+- WebKit for the rendered Markdown article surface.
+- Bundled MathJax 3 for math typesetting.
+- Bundled `markdown-it`, DOMPurify, Highlight.js, and Mermaid for Markdown,
+  HTML sanitization, syntax highlighting, and diagrams.
 - SQLite3 and FTS5 for persistent search, bookmarks, and scroll positions.
 
 ## Documentation

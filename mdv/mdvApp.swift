@@ -126,8 +126,6 @@ struct mdvApp: App {
                     isOn: $userSmartTypography
                 )
                 .disabled(!themes.current.smartTypographyAllowed)
-                // Looked up by title from `LocalImageProvider.revealRemoteImagesMenuItem`,
-                // so don't change the visible string without updating that match.
                 Toggle("Load Remote Images", isOn: $loadRemoteImages)
             }
             CommandGroup(replacing: .help) {

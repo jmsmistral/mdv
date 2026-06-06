@@ -20,6 +20,24 @@ A "totally solved problem in computer science" rendered into a window. Here is w
 - **⌘F** — find in the current document. The inline kind, with highlights and a counter, like every text app shipped after 1998.
 - **⌘⇧F** — search across every file in your history. This is **TEXT SEARCH TECHNOLOGY**, which other Markdown viewers on the App Store somehow do not ship. Patent pending.
 
+## Math
+
+Use GitHub-compatible math delimiters: `$...$` or `\(...\)` for inline math,
+and `$$...$$` blocks or `math` fences for display math:
+
+```md
+- $$E$$ = account equity
+- $$r$$ = risk per trade as a fraction of equity
+
+$$
+\mathrm{GM}(r)=(1.05\times 1.05\times 1.20)^{\frac{1}{3}}
+$$
+```
+
+Inline formulas keep their natural width inside paragraphs and list items.
+Display formulas keep their natural width too; wide ones scroll horizontally
+instead of being compressed.
+
 ## Bookmarks
 
 Every program eventually evolves bookmarks. We did not fight it.

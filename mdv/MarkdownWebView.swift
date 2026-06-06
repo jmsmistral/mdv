@@ -1,0 +1,389 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+import WebKit
+
+struct MarkdownWebView: NSViewRepresentable {
+    let markdown: String
+    let blocks: [String]
+    let theme: MDVTheme
+    let fontScale: Double
+    let documentPath: String?
+    let documentDirectory: String?
+    let wikiRoot: String?
+    let loadRemoteImages: Bool
+    let findQuery: String
+    let currentMatchIndex: Int
+    let scrollTarget: Int?
+    let fragmentTarget: String?
+    let onTopBlockChanged: (Int) -> Void
+    let onMatchesChanged: ([Int]) -> Void
+    let onLinkClicked: (URL) -> Void
+    let onImageClicked: (URL, String) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        let controller = WKUserContentController()
+        controller.add(context.coordinator, name: "mdv")
+        configuration.userContentController = controller
+        configuration.setURLSchemeHandler(
+            MDVFileSchemeHandler(),
+            forURLScheme: MDVFileSchemeHandler.scheme
+        )
+
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = context.coordinator
+        webView.setValue(false, forKey: "drawsBackground")
+        webView.allowsMagnification = false
+
+        if let url = Bundle.main.url(
+            forResource: "renderer",
+            withExtension: "html",
+            subdirectory: "WebAssets"
+        ) {
+            webView.loadFileURL(
+                url,
+                allowingReadAccessTo: url.deletingLastPathComponent().deletingLastPathComponent()
+            )
+        }
+        context.coordinator.webView = webView
+        return webView
+    }
+
+    func updateNSView(_ webView: WKWebView, context: Context) {
+        context.coordinator.parent = self
+        context.coordinator.webView = webView
+        context.coordinator.renderIfNeeded()
+        context.coordinator.applyFindIfNeeded()
+        context.coordinator.scrollIfNeeded()
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        var parent: MarkdownWebView
+        weak var webView: WKWebView?
+        private var loaded = false
+        private var pendingRender = false
+        private var lastRenderKey = ""
+        private var lastFindKey = ""
+        private var lastScrollTarget: Int?
+        private var lastFragmentTarget: String?
+
+        init(_ parent: MarkdownWebView) {
+            self.parent = parent
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            loaded = true
+            renderIfNeeded(force: true)
+        }
+
+        func userContentController(
+            _ userContentController: WKUserContentController,
+            didReceive message: WKScriptMessage
+        ) {
+            guard message.name == "mdv",
+                  let envelope = message.body as? [String: Any],
+                  let name = envelope["name"] as? String
+            else { return }
+            let body = envelope["body"] as? [String: Any] ?? [:]
+
+            switch name {
+            case "loaded":
+                loaded = true
+                renderIfNeeded(force: true)
+            case "topBlock":
+                if let index = body["index"] as? Int {
+                    parent.onTopBlockChanged(index)
+                }
+            case "matches":
+                if let blocks = body["blocks"] as? [Int] {
+                    parent.onMatchesChanged(blocks)
+                }
+            case "link":
+                if let href = body["href"] as? String, let url = URL(string: href) {
+                    parent.onLinkClicked(url)
+                }
+            case "image":
+                if let src = body["src"] as? String, let url = URL(string: src) {
+                    parent.onImageClicked(url, body["alt"] as? String ?? "")
+                }
+            case "renderError":
+                let message = body["message"] as? String ?? "unknown renderer error"
+                let source = body["source"] as? String ?? ""
+                let line = body["line"] as? Int ?? 0
+                if source.isEmpty {
+                    NSLog("mdv web renderer error: %@", message)
+                } else {
+                    NSLog("mdv web renderer error: %@ (%@:%d)", message, source, line)
+                }
+            default:
+                break
+            }
+        }
+
+        func renderIfNeeded(force: Bool = false) {
+            guard loaded, let webView else {
+                pendingRender = true
+                return
+            }
+
+            let renderKey = parent.renderKey
+            guard force || pendingRender || renderKey != lastRenderKey else { return }
+            pendingRender = false
+            lastRenderKey = renderKey
+            lastFindKey = ""
+
+            guard let data = try? JSONEncoder().encode(parent.payload),
+                  let json = String(data: data, encoding: .utf8)
+            else { return }
+            MDVFileSchemeHandler.setAllowedRoots([
+                parent.wikiRoot,
+                parent.documentDirectory
+            ].compactMap { $0 })
+            webView.evaluateJavaScript("""
+            (() => {
+              if (!window.mdvRenderer) {
+                return {ok: false, error: "window.mdvRenderer is not available"};
+              }
+              window.mdvRenderer.render(\(json));
+              return {ok: true};
+            })();
+            """) { result, error in
+                self.logJavaScriptResult(result, error: error, context: "render")
+            }
+        }
+
+        func applyFindIfNeeded() {
+            guard loaded, let webView else { return }
+            let key = "\(parent.findQuery)\u{1f}\(parent.currentMatchIndex)"
+            guard key != lastFindKey else { return }
+            lastFindKey = key
+            guard let data = try? JSONEncoder().encode([
+                "query": parent.findQuery,
+                "index": String(parent.currentMatchIndex)
+            ]),
+                  let json = String(data: data, encoding: .utf8)
+            else { return }
+            webView.evaluateJavaScript("""
+            (() => {
+              const payload = \(json);
+              if (window.mdvRenderer) {
+                window.mdvRenderer.applyFind(payload.query, Number(payload.index || 0), true);
+                return {ok: true};
+              }
+              return {ok: false, error: "window.mdvRenderer is not available"};
+            })();
+            """) { result, error in
+                self.logJavaScriptResult(result, error: error, context: "find")
+            }
+        }
+
+        func scrollIfNeeded() {
+            guard loaded, let webView else { return }
+            if let target = parent.scrollTarget, target != lastScrollTarget {
+                lastScrollTarget = target
+                webView.evaluateJavaScript("""
+                (() => {
+                  if (!window.mdvRenderer) {
+                    return {ok: false, error: "window.mdvRenderer is not available"};
+                  }
+                  window.mdvRenderer.scrollToBlock(\(target));
+                  return {ok: true};
+                })();
+                """) { result, error in
+                    self.logJavaScriptResult(result, error: error, context: "scrollToBlock")
+                }
+            }
+            if let fragment = parent.fragmentTarget, fragment != lastFragmentTarget {
+                lastFragmentTarget = fragment
+                guard let data = try? JSONEncoder().encode(fragment),
+                      let json = String(data: data, encoding: .utf8)
+                else { return }
+                webView.evaluateJavaScript("""
+                (() => {
+                  if (!window.mdvRenderer) {
+                    return {ok: false, error: "window.mdvRenderer is not available"};
+                  }
+                  window.mdvRenderer.scrollToFragment(\(json));
+                  return {ok: true};
+                })();
+                """) { result, error in
+                    self.logJavaScriptResult(result, error: error, context: "scrollToFragment")
+                }
+            }
+        }
+
+        private func logJavaScriptResult(_ result: Any?, error: Error?, context: String) {
+            if let error {
+                NSLog("mdv web renderer %@ JavaScript error: %@", context, error.localizedDescription)
+                return
+            }
+            guard let dictionary = result as? [String: Any],
+                  dictionary["ok"] as? Bool == false
+            else { return }
+            let message = dictionary["error"] as? String ?? "unknown renderer error"
+            NSLog("mdv web renderer %@ failed: %@", context, message)
+        }
+    }
+}
+
+private extension MarkdownWebView {
+    var payload: MarkdownWebPayload {
+        MarkdownWebPayload(
+            markdown: markdown,
+            blocks: blocks,
+            theme: .init(theme: theme),
+            fontScale: fontScale,
+            documentPath: documentPath ?? "",
+            documentDir: documentDirectory ?? "",
+            wikiRoot: wikiRoot ?? "",
+            loadRemoteImages: loadRemoteImages
+        )
+    }
+
+    var renderKey: String {
+        let parts: [String] = [
+            documentPath ?? "",
+            String(markdown.hashValue),
+            theme.id,
+            theme.bodyFontFamily.cssFontStack,
+            String(Double(theme.baseFontSize)),
+            String(Double(theme.articleHorizontalPadding)),
+            String(Double(theme.articleMaxWidth ?? -1)),
+            String(fontScale),
+            documentDirectory ?? "",
+            wikiRoot ?? "",
+            String(loadRemoteImages)
+        ]
+        return parts.joined(separator: "\u{1f}")
+    }
+}
+
+private struct MarkdownWebPayload: Encodable {
+    let markdown: String
+    let blocks: [String]
+    let theme: MarkdownWebTheme
+    let fontScale: Double
+    let documentPath: String
+    let documentDir: String
+    let wikiRoot: String
+    let loadRemoteImages: Bool
+}
+
+private struct MarkdownWebTheme: Encodable {
+    let id: String
+    let isDark: Bool
+    let background: String
+    let secondaryBackground: String
+    let text: String
+    let secondaryText: String
+    let tertiaryText: String
+    let heading: String
+    let link: String
+    let border: String
+    let divider: String
+    let accent: String
+    let baseFontSize: Double
+    let articleHorizontalPadding: Double
+    let articleMaxWidth: Double?
+    let bodyFontFamily: String
+
+    init(theme: MDVTheme) {
+        id = theme.id
+        isDark = theme.isDark
+        background = theme.background.hexString
+        secondaryBackground = theme.secondaryBackground.hexString
+        text = theme.text.hexString
+        secondaryText = theme.secondaryText.hexString
+        tertiaryText = theme.tertiaryText.hexString
+        heading = theme.heading.hexString
+        link = theme.link.hexString
+        border = theme.border.hexString
+        divider = theme.divider.hexString
+        accent = theme.accent.hexString
+        baseFontSize = Double(theme.baseFontSize)
+        articleHorizontalPadding = Double(theme.articleHorizontalPadding)
+        articleMaxWidth = theme.articleMaxWidth.map(Double.init)
+        bodyFontFamily = theme.bodyFontFamily.cssFontStack
+    }
+}
+
+private extension MDVFontFamily {
+    var cssFontStack: String {
+        switch self {
+        case .system:
+            return "-apple-system, BlinkMacSystemFont, \"SF Pro Text\", sans-serif"
+        case .custom(let family):
+            return "\"\(family.replacingOccurrences(of: "\"", with: "\\\""))\", -apple-system, BlinkMacSystemFont, \"SF Pro Text\", sans-serif"
+        }
+    }
+}
+
+private extension Color {
+    var hexString: String {
+        let color = NSColor(self).usingColorSpace(.sRGB) ?? .labelColor
+        let red = Int(round(color.redComponent * 255))
+        let green = Int(round(color.greenComponent * 255))
+        let blue = Int(round(color.blueComponent * 255))
+        return String(format: "#%02X%02X%02X", red, green, blue)
+    }
+}
+
+final class MDVFileSchemeHandler: NSObject, WKURLSchemeHandler {
+    static let scheme = "mdv-file"
+    private static let queue = DispatchQueue(label: "mdv.web-file-scheme")
+    private static var allowedRoots: [String] = []
+
+    static func setAllowedRoots(_ roots: [String]) {
+        queue.sync {
+            allowedRoots = roots
+                .filter { !$0.isEmpty }
+                .map { URL(fileURLWithPath: $0).standardizedFileURL.path }
+        }
+    }
+
+    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
+        guard let url = urlSchemeTask.request.url,
+              url.scheme == Self.scheme
+        else {
+            urlSchemeTask.didFailWithError(URLError(.badURL))
+            return
+        }
+
+        let path = url.path.removingPercentEncoding ?? url.path
+        guard Self.isAllowed(path: path),
+              FileManager.default.fileExists(atPath: path),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path))
+        else {
+            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
+            return
+        }
+
+        let mimeType = UTType(filenameExtension: URL(fileURLWithPath: path).pathExtension)?
+            .preferredMIMEType ?? "application/octet-stream"
+        let response = URLResponse(
+            url: url,
+            mimeType: mimeType,
+            expectedContentLength: data.count,
+            textEncodingName: nil
+        )
+        urlSchemeTask.didReceive(response)
+        urlSchemeTask.didReceive(data)
+        urlSchemeTask.didFinish()
+    }
+
+    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
+
+    private static func isAllowed(path: String) -> Bool {
+        let candidate = URL(fileURLWithPath: path).standardizedFileURL.path
+        return queue.sync {
+            allowedRoots.contains { root in
+                candidate == root || candidate.hasPrefix(root + "/")
+            }
+        }
+    }
+}

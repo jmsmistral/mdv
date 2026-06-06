@@ -7,8 +7,9 @@ Markdown viewer oriented around a single personal wiki directory.
 
 `mdv` is a Swift Package Manager executable that is assembled into a native
 macOS `.app` bundle by `build.sh`. The main executable target is `mdv`; resources
-such as `Info.plist`, fonts, syntax queries, help content, the command-line
-helper, and the app icon are copied into the bundle during assembly.
+such as `Info.plist`, fonts, bundled web renderer assets, help content, the
+command-line helper, and the app icon are copied into the bundle during
+assembly.
 
 At runtime, the app keeps one wiki directory open at a time. The selected
 directory is scanned recursively for Markdown files. The sidebar displays the
@@ -144,53 +145,82 @@ possibly incorrect location.
 
 ## Markdown Rendering
 
-Markdown rendering is centered in `ContentView` and supporting renderers.
+The native SwiftUI shell delegates the article body to `MarkdownWebView`, a
+bundled `WKWebView` renderer. `ContentView` still owns document loading,
+navigation, search state, bookmarks, table of contents data, themes, and file
+watching. The web renderer receives the raw Markdown, parsed mdv block list,
+theme colors, font scale, current document path, wiki root, and remote-image
+setting through a Swift-to-JavaScript payload.
+
+Bundled web assets live under `mdv/WebAssets/` and are copied into
+`build/mdv.app/Contents/Resources/WebAssets` by `build.sh`.
 
 Core rendering dependencies:
 
-- `MarkdownUI` for Markdown-to-SwiftUI rendering.
-- `SwiftUIMath` for LaTeX-style math expressions.
-- `SwiftTreeSitter` plus bundled grammars for code highlighting.
-- `BeautifulMermaid` for Mermaid diagram support.
+- WebKit for the article surface.
+- MathJax 3 SVG output for TeX/LaTeX math.
+- `markdown-it` for Markdown parsing.
+- DOMPurify for sanitized raw HTML support.
+- Highlight.js for fenced code blocks.
+- Mermaid for fenced `mermaid` diagrams.
+
+`renderer.js` renders one wrapper per parsed mdv block:
+
+```html
+<section class="mdv-block" id="block-N" data-block-index="N">...</section>
+```
+
+Those stable block wrappers preserve existing native behaviors. JavaScript
+reports the top visible block back to Swift for scroll persistence and bookmark
+creation. Swift can call back into JavaScript to scroll to a block for
+bookmarks, placeholders, search results, table-of-contents clicks, restored
+scroll positions, and same-document heading links.
 
 ### Math
 
-`mdv/MathRenderer.swift` handles blocks that contain math delimiters. It parses
-inline `$$...$$` and display `$$$...$$$` expressions and renders both inline
-and display formulas with `SwiftUIMath`.
+Math is tokenized on the web side before Markdown parsing, then restored as
+MathJax delimiters after Markdown has produced sanitized HTML. This protects
+backslashes, underscores, asterisks, and percent signs inside formulas from
+Markdown interpretation.
 
-Display math is rendered at intrinsic width inside a horizontal scroll container
-so large formulas are not compressed by the article column width.
+Supported inline math syntax:
 
-Inline and display formulas use the same Latin Modern math font. Inline math
-is interleaved with text in a custom wrapping flow layout so long paragraphs can
-wrap while each `$$...$$` formula remains a real `SwiftUIMath` view. Blocks with
-no math delimiters continue through MarkdownUI.
+- `$...$`
+- `\(...\)`
+- GitHub's dollar-backtick syntax
+- same-line `$$...$$` for existing GitHub-style inline notes
 
-This is a targeted pre-rendering path for Markdown blocks containing math.
+Supported display math syntax:
+
+- `$$...$$` as a block
+- `\[...\]`
+- fenced code blocks with `math`, `tex`, or `latex`
+
+Custom mdv display fences are not supported. The intended authoring style
+matches GitHub Markdown math.
+
+MathJax renders formulas to SVG. Inline formulas keep their natural width inside
+text, and display formulas are placed in horizontal overflow containers so wide
+formulas scroll instead of being compressed, wrapped, or clipped by the article
+column.
 
 ### Code Blocks
 
-`mdv/CodeRenderer.swift` adapts Tree-sitter syntax highlighting into
-MarkdownUI's `CodeSyntaxHighlighter` protocol.
-
-Supported language families include:
-
-```text
-bash, c, go, javascript, python, ruby, rust, toml, yaml
-```
-
-The renderer caches highlighted `AttributedString` output by language, theme,
-and code hash.
+Fenced code blocks are highlighted in the web renderer with bundled
+Highlight.js. `renderer.js` special-cases `math`/`tex`/`latex` fences as display
+math and `mermaid` fences as Mermaid diagrams.
 
 ### Images
 
-`LocalImageProvider` in `ContentView.swift` resolves Markdown images.
+Markdown image URLs are resolved by `renderer.js` using the current document
+directory and wiki root from Swift. Local images are rewritten to the custom
+`mdv-file://` scheme and served by `MDVFileSchemeHandler`.
 
 Behavior:
 
 - relative paths resolve against the current Markdown file's parent directory;
-- local file images render directly;
+- local file images render only when they are under the active wiki root or
+  current document directory;
 - data URIs are supported;
 - remote images are blocked by default;
 - remote image loading can be enabled from the View menu;
@@ -211,8 +241,8 @@ the wiki manually with the sidebar refresh button or menu/toolbar action.
 
 ## Themes and Typography
 
-`mdv/ThemeManager.swift` defines `MDVTheme` values and app-level typography
-configuration. Themes control:
+`mdv/ThemeManager.swift` defines `MDVTheme` values, the selectable font catalog,
+and app-level typography configuration. Themes control:
 
 - document background and text colors;
 - sidebar tint;
@@ -222,7 +252,15 @@ configuration. Themes control:
 - article width and padding;
 - smart typography eligibility.
 
-Font scaling is managed by `ThemeManager` and exposed through the View menu.
+`ContentView` treats each theme's `articleMaxWidth` as the normal-window
+minimum target. On wide displays the rendered article column expands
+responsively up to a larger technical-document cap so prose, display math, and
+inline math all receive the same wider layout measure.
+
+Font selection is a persisted global override managed by `ThemeManager`. The
+toolbar font menu can either follow the active theme default or select a
+specific bundled/system body font. Font scaling is also managed by
+`ThemeManager` and exposed through the View menu.
 
 Bundled fonts are registered at app startup by `FontRegistration`.
 

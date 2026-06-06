@@ -1,5 +1,4 @@
 import SwiftUI
-import MarkdownUI
 import AppKit
 import CoreServices
 import UniformTypeIdentifiers
@@ -1020,6 +1019,7 @@ struct ContentView: View {
         }
         ToolbarItem(placement: .primaryAction) { editButton }
         ToolbarItem(placement: .primaryAction) { themeMenu }
+        ToolbarItem(placement: .primaryAction) { fontMenu }
         ToolbarItem(placement: .primaryAction) {
             Button {
                 addBookmarkAtCurrentSpot()
@@ -1079,6 +1079,45 @@ struct ContentView: View {
             return "Theme: System — \(themes.current.name)"
         }
         return "Theme: \(themes.current.name)"
+    }
+
+    private var fontMenu: some View {
+        Menu {
+            Toggle("Theme Default", isOn: Binding(
+                get: { themes.selectedFontID == MDVFontOption.themeDefaultID },
+                set: { picked in if picked { themes.setFontSelection(MDVFontOption.themeDefaultID) } }
+            ))
+            Divider()
+            ForEach(MDVFontOption.all) { option in
+                Toggle(isOn: Binding(
+                    get: { themes.selectedFontID == option.id },
+                    set: { picked in if picked { themes.setFontSelection(option.id) } }
+                )) {
+                    HStack {
+                        Text(option.name)
+                        if themes.isThemeDefaultFont(option) {
+                            Text("default")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Text("A")
+                .font(.system(size: 13, weight: .semibold))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(fontMenuHelpText)
+    }
+
+    private var fontMenuHelpText: String {
+        if themes.selectedFontID == MDVFontOption.themeDefaultID {
+            return "Font: Theme Default — \(themes.themeDefaultFontName)"
+        }
+        return "Font: \(themes.selectedFontName)"
     }
 
     // MARK: - External editor
@@ -1335,107 +1374,49 @@ struct ContentView: View {
             if rawMarkdown.isEmpty {
                 emptyState
             } else {
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 8) {
-                            ForEach(Array(blocks.enumerated()), id: \.offset) { (idx, block) in
-                                blockView(block: block, idx: idx)
-                                    .modifier(BlockTextSelection(isHeading: isHeadingBlock(idx)))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 4)
-                                            .fill(blockBackground(forBlock: idx))
-                                            .animation(.easeOut(duration: 0.18), value: currentMatchIndex)
-                                            .animation(.easeOut(duration: 0.18), value: matches)
-                                            .animation(.easeOut(duration: 0.18), value: isSearching)
-                                            .animation(.easeOut(duration: 0.12), value: hoveredBlock)
-                                    )
-                                    .background(
-                                        // Brief flash after a heading-click copy: the
-                                        // copied section's blocks paint with the accent
-                                        // tint for ~0.6s, then clear. Gives the user
-                                        // confirmation that the click did something
-                                        // without a popup or toast.
-                                        Group {
-                                            if flashingBlocks.contains(idx) {
-                                                RoundedRectangle(cornerRadius: 4)
-                                                    .fill(themes.current.accent.opacity(0.18))
-                                            }
-                                        }
-                                        .animation(.easeOut(duration: 0.18), value: flashingBlocks)
-                                    )
-                                    .overlay(alignment: .leading) {
-                                        // Accent stripe along the left edge of the hovered block —
-                                        // this is the "you will bookmark here" affordance, since a
-                                        // read-only viewer has no insertion caret.
-                                        if hoveredBlock == idx && highlightColor(forBlock: idx) == .clear && !flashingBlocks.contains(idx) {
-                                            Rectangle()
-                                                .fill(themes.current.accent)
-                                                .frame(width: 2)
-                                                .padding(.vertical, 1)
-                                                .transition(.opacity)
-                                        }
-                                    }
-                                    .contentShape(Rectangle())
-                                    .id("block-\(idx)")
-                                    .onAppear { visibleBlocks.insert(idx) }
-                                    .onDisappear {
-                                        visibleBlocks.remove(idx)
-                                        if hoveredBlock == idx { hoveredBlock = nil }
-                                    }
-                                    .onHover { inside in
-                                        if inside {
-                                            hoveredBlock = idx
-                                            if isHeadingBlock(idx) {
-                                                NSCursor.pointingHand.push()
-                                            }
-                                        } else {
-                                            if hoveredBlock == idx { hoveredBlock = nil }
-                                            if isHeadingBlock(idx) {
-                                                NSCursor.pop()
-                                            }
-                                        }
-                                    }
-                                    .onTapGesture {
-                                        // Heading single-click → copy the whole section
-                                        // as markdown to the pasteboard. Non-heading
-                                        // blocks: ignore — `.textSelection(.enabled)`
-                                        // owns drag-to-select for prose.
-                                        if isHeadingBlock(idx) {
-                                            copySection(headingAt: idx)
-                                        }
-                                    }
+                MarkdownWebView(
+                    markdown: rawMarkdown,
+                    blocks: blocks,
+                    theme: themes.current,
+                    fontScale: themes.fontScale,
+                    documentPath: selectedEntry?.path,
+                    documentDirectory: currentDocumentDirectory?.path,
+                    wikiRoot: wiki.rootURL?.path,
+                    loadRemoteImages: loadRemoteImages,
+                    findQuery: isSearching ? query : "",
+                    currentMatchIndex: currentMatchIndex,
+                    scrollTarget: tocScrollTrigger ?? pendingAnchorBlock,
+                    fragmentTarget: nil,
+                    onTopBlockChanged: { idx in
+                        visibleBlocks = [idx]
+                        tocSelectedBlock = idx
+                    },
+                    onMatchesChanged: { blockIndexes in
+                        let next = blockIndexes.map(SearchMatch.init(blockIndex:))
+                        if next != matches {
+                            matches = next
+                            if currentMatchIndex >= next.count {
+                                currentMatchIndex = max(0, next.count - 1)
                             }
                         }
-                        .padding(.horizontal, themes.current.articleHorizontalPadding)
-                        .padding(.vertical, 28)
-                        .frame(maxWidth: themes.current.articleMaxWidth ?? .infinity, alignment: .leading)
-                        .frame(maxWidth: .infinity,
-                               alignment: themes.current.articleMaxWidth == nil ? .leading : .center)
+                    },
+                    onLinkClicked: { url in
+                        handleWebLinkClick(url)
+                    },
+                    onImageClicked: { url, alt in
+                        handleWebImageClick(url, title: alt)
                     }
-                    .onChange(of: currentMatchIndex) { _ in
-                        scrollToCurrentMatch(proxy: proxy)
+                )
+                .onChange(of: tocScrollTrigger) { newValue in
+                    guard newValue != nil else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        tocScrollTrigger = nil
                     }
-                    .onChange(of: tocScrollTrigger) { newValue in
-                        guard let target = newValue else { return }
-                        withAnimation(.easeOut(duration: 0.25)) {
-                            proxy.scrollTo("block-\(target)", anchor: .top)
-                        }
-                        DispatchQueue.main.async {
-                            tocScrollTrigger = nil
-                        }
-                    }
-                    .onChange(of: pendingAnchorBlock) { newValue in
-                        guard let target = newValue else { return }
-                        // The blocks may not all be laid out yet on first paint —
-                        // give SwiftUI a tick before scrolling.
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                            withAnimation(.easeOut(duration: 0.25)) {
-                                proxy.scrollTo("block-\(target)", anchor: .top)
-                            }
-                            pendingAnchorBlock = nil
-                        }
+                }
+                .onChange(of: pendingAnchorBlock) { newValue in
+                    guard newValue != nil else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        pendingAnchorBlock = nil
                     }
                 }
             }
@@ -1482,6 +1463,24 @@ struct ContentView: View {
         .onChange(of: themes.fontScale) { _ in showZoomHUD() }
         .animation(.easeOut(duration: 0.20), value: isSearching)
         .animation(.easeOut(duration: 0.18), value: zoomHUDVisible)
+    }
+
+    private func articleWidth(for viewportWidth: CGFloat) -> CGFloat {
+        guard let themeWidth = themes.current.articleMaxWidth else { return .infinity }
+        guard viewportWidth > 0 else { return themeWidth }
+
+        let wideBreakpoint = max(themeWidth + 360, 1400)
+        guard viewportWidth >= wideBreakpoint else { return themeWidth }
+
+        let expandedWidth = viewportWidth - 320
+        let wideCap: CGFloat = 1600
+        return min(max(themeWidth, expandedWidth), wideCap)
+    }
+
+    private func articleContentWidth(for viewportWidth: CGFloat) -> CGFloat {
+        let width = articleWidth(for: viewportWidth)
+        let resolvedWidth = width.isFinite ? width : viewportWidth
+        return max(1, resolvedWidth - (themes.current.articleHorizontalPadding * 2) - 12)
     }
 
     /// macOS volume/brightness-style transient indicator. Centered over
@@ -2197,43 +2196,6 @@ struct ContentView: View {
         }
     }
 
-    /// Renders one markdown block. If find is active and the block contains
-    /// a hit AND the block's structure is one we can losslessly re-render
-    /// inline (paragraph / heading / list / blockquote — i.e. not code or
-    /// table), swap MarkdownUI for an AttributedString-based Text so we
-    /// can paint a yellow highlight on the matched substrings themselves.
-    /// Other blocks keep MarkdownUI's full rendering and rely on the
-    /// block-level tint for find feedback.
-    @ViewBuilder
-    private func blockView(block: String, idx: Int) -> some View {
-        let renderedBlock = smartTypographyEnabled ? smartenMarkdown(block) : block
-
-        if shouldInlineHighlight(block: block, idx: idx) {
-            // Find-highlight path: render straight punctuation. Smartening
-            // here would shift character offsets and misalign the yellow
-            // highlight ranges (which were computed against rawMarkdown).
-            // The mismatch only surfaces while find is active in matched
-            // blocks; everything else still gets smart typography.
-            Text(highlightedAttributedString(for: block, idx: idx))
-                .frame(maxWidth: .infinity, alignment: .leading)
-        } else if MathMarkdownParser.containsMath(renderedBlock) {
-            MathMarkdownBlockView(
-                block: renderedBlock,
-                theme: themes.current,
-                scale: themes.fontScale
-            )
-        } else {
-            Markdown(MathMarkdownParser.markdownByRenderingInlineMath(in: renderedBlock))
-                .markdownTheme(themes.current.markdownTheme(scale: themes.fontScale))
-                .markdownCodeSyntaxHighlighter(.mdv(theme: themes.current))
-                .markdownImageProvider(LocalImageProvider(
-                    baseURL: currentDocumentDirectory,
-                    loadRemoteImages: loadRemoteImages,
-                    onOpenImage: openImagePreview
-                ))
-        }
-    }
-
     /// Whether to apply SmartyPants-style typography on the next render.
     /// Honors both the user's preference and the active theme's opt-out
     /// (Phosphor and Standard Erin Light/Dark force this off).
@@ -2255,7 +2217,6 @@ struct ContentView: View {
     /// data, file:// to non-markdown) falls through to the system
     /// handler so it lands in the user's default browser / app.
     private func handleLinkClick(_ url: URL) -> OpenURLAction.Result {
-        let mdExts: Set<String> = ["md", "markdown", "mdown"]
         let fragment = url.fragment
 
         // Same-document fragment (#section). Resolve to a heading and
@@ -2301,7 +2262,7 @@ struct ContentView: View {
 
         // Local markdown that exists? Load it inline.
         if resolved.isFileURL,
-           mdExts.contains(resolved.pathExtension.lowercased()),
+           isMarkdownFile(resolved),
            FileManager.default.fileExists(atPath: resolved.path),
            wiki.contains(path: resolved.path) {
             // The back/forward stacks are managed centrally by the
@@ -2334,6 +2295,45 @@ struct ContentView: View {
 
         // Anything else (http, mailto, custom schemes, broken refs).
         return .systemAction
+    }
+
+    private func handleWebLinkClick(_ url: URL) {
+        _ = handleLinkClick(url)
+
+        if let scheme = url.scheme, scheme != "file" {
+            NSWorkspace.shared.open(url)
+            return
+        }
+
+        guard !(url.scheme == nil && url.path.isEmpty && url.fragment != nil) else { return }
+
+        let rawPath = url.path
+        let resolved: URL
+        if rawPath.hasPrefix("/") {
+            resolved = URL(fileURLWithPath: rawPath).standardizedFileURL
+        } else if let base = currentDocumentDirectory {
+            let joined = (base.path as NSString).appendingPathComponent(rawPath)
+            resolved = URL(fileURLWithPath: (joined as NSString).standardizingPath)
+        } else {
+            resolved = URL(fileURLWithPath: rawPath).standardizedFileURL
+        }
+
+        if !isMarkdownFile(resolved),
+           FileManager.default.fileExists(atPath: resolved.path) {
+            NSWorkspace.shared.open(resolved)
+        }
+    }
+
+    private func handleWebImageClick(_ url: URL, title: String) {
+        guard url.scheme == MDVFileSchemeHandler.scheme else { return }
+        let path = url.path.removingPercentEncoding ?? url.path
+        let fileURL = URL(fileURLWithPath: path)
+        guard let image = NSImage(contentsOf: fileURL) else { return }
+        openImagePreview(
+            image: image,
+            title: title.isEmpty ? fileURL.lastPathComponent : title,
+            sourceURL: fileURL
+        )
     }
 
     private func goBack() {
@@ -2418,71 +2418,6 @@ struct ContentView: View {
         return out
     }
 
-    private func shouldInlineHighlight(block: String, idx: Int) -> Bool {
-        guard isSearching, !query.isEmpty else { return false }
-        guard matches.contains(where: { $0.blockIndex == idx }) else { return false }
-        let trimmed = block.trimmingCharacters(in: .whitespaces)
-        if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") { return false }
-        // Crude table detection: header row of pipes followed by an alignment row.
-        let lines = trimmed.split(separator: "\n", omittingEmptySubsequences: false)
-        if lines.count >= 2,
-           lines[0].contains("|"),
-           lines[1].allSatisfy({ "-:| ".contains($0) }) {
-            return false
-        }
-        // Inline-highlight strips block markers and renders via Text, which
-        // doesn't render embedded images. Defer to MarkdownUI for any block
-        // containing an image so the image survives — the user still gets
-        // the block-level yellow tint as a find affordance.
-        if trimmed.contains("![") { return false }
-        if MathMarkdownParser.containsMath(trimmed) { return false }
-        return true
-    }
-
-    private func highlightedAttributedString(for block: String, idx: Int) -> AttributedString {
-        let theme = themes.current
-        let isCurrentBlock = matches.indices.contains(currentMatchIndex)
-                          && matches[currentMatchIndex].blockIndex == idx
-
-        // Strip block-level markers per line so the inline render reads
-        // cleanly. Lists keep a literal bullet so the user sees the list
-        // shape; headings/blockquotes/numbered lists drop the marker.
-        let cleaned = block.components(separatedBy: "\n").map { line -> String in
-            var l = line
-            l = l.replacingOccurrences(of: #"^#{1,6}\s+"#, with: "", options: .regularExpression)
-            l = l.replacingOccurrences(of: #"^>\s?"#, with: "", options: .regularExpression)
-            l = l.replacingOccurrences(of: #"^[-*+]\s+"#, with: "• ", options: .regularExpression)
-            l = l.replacingOccurrences(of: #"^\d+\.\s+"#, with: "", options: .regularExpression)
-            return l
-        }.joined(separator: "\n")
-
-        var attr: AttributedString
-        do {
-            attr = try AttributedString(
-                markdown: cleaned,
-                options: AttributedString.MarkdownParsingOptions(
-                    allowsExtendedAttributes: true,
-                    interpretedSyntax: .inlineOnlyPreservingWhitespace
-                )
-            )
-        } catch {
-            attr = AttributedString(cleaned)
-        }
-        attr.foregroundColor = NSColor(theme.text)
-
-        // Highlight each occurrence of the query. Current-match block gets
-        // a stronger yellow so the navigation focus is obvious.
-        let alpha = isCurrentBlock ? 0.55 : 0.32
-        let highlight = NSColor.systemYellow.withAlphaComponent(alpha)
-        var cursor = attr.startIndex
-        while cursor < attr.endIndex,
-              let range = attr[cursor...].range(of: query, options: .caseInsensitive) {
-            attr[range].backgroundColor = highlight
-            cursor = range.upperBound
-        }
-        return attr
-    }
-
     private func recomputeMatches() {
         guard !query.isEmpty else {
             matches = []
@@ -2527,34 +2462,6 @@ struct ContentView: View {
     private func previousMatch() {
         guard !matches.isEmpty else { return }
         currentMatchIndex = (currentMatchIndex - 1 + matches.count) % matches.count
-    }
-
-    private func highlightColor(forBlock idx: Int) -> Color {
-        guard isSearching, !matches.isEmpty else { return .clear }
-        let isCurrent = matches.indices.contains(currentMatchIndex)
-            && matches[currentMatchIndex].blockIndex == idx
-        if isCurrent { return Color.yellow.opacity(0.35) }
-        if matches.contains(where: { $0.blockIndex == idx }) {
-            return Color.yellow.opacity(0.12)
-        }
-        return .clear
-    }
-
-    /// Background fill for a markdown block. Find highlights win over hover so
-    /// search-in-progress feedback isn't drowned out by mouse position.
-    private func blockBackground(forBlock idx: Int) -> Color {
-        let find = highlightColor(forBlock: idx)
-        if find != .clear { return find }
-        if hoveredBlock == idx { return themes.current.accent.opacity(0.07) }
-        return .clear
-    }
-
-    private func scrollToCurrentMatch(proxy: ScrollViewProxy) {
-        guard matches.indices.contains(currentMatchIndex) else { return }
-        let match = matches[currentMatchIndex]
-        withAnimation(.easeOut(duration: 0.2)) {
-            proxy.scrollTo("block-\(match.blockIndex)", anchor: .center)
-        }
     }
 
     private var emptyState: some View {
@@ -3039,13 +2946,12 @@ fileprivate struct ParsedDocument: Equatable {
 
     private static func parseBlocks(_ raw: String) -> [String] {
         // Fence-aware split. A blank line ends a paragraph block normally,
-        // but blank lines INSIDE a fenced code block (``` or ~~~) are part
-        // of the code and must not split the block — otherwise multi-
-        // paragraph code samples get shredded into separate single-line
-        // code-blocks-or-prose, which mangles syntax highlighting.
+        // but blank lines inside fenced code or display math are part of that
+        // block and must not split it. The web renderer relies on these mdv
+        // block boundaries for bookmarks, scroll restoration, and find jumps.
         var result: [String] = []
         var current: [String] = []
-        var fenceMarker: String? = nil  // nil → outside, "```" or "~~~" → inside
+        var fenceMarker: String? = nil  // nil outside, otherwise closing marker
         let lines = raw.components(separatedBy: "\n")
 
         func flush() {
@@ -3074,6 +2980,12 @@ fileprivate struct ParsedDocument: Equatable {
                 if !current.isEmpty { flush() }
                 current.append(line)
                 fenceMarker = "~~~"
+                continue
+            }
+            if line.trimmingCharacters(in: .whitespaces) == "$$" {
+                if !current.isEmpty { flush() }
+                current.append(line)
+                fenceMarker = "$$"
                 continue
             }
             if line.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -3453,322 +3365,5 @@ final class FileWatcher {
         }
         onChange = nil
         watchedPathResolved = ""
-    }
-}
-
-// MARK: - Image provider
-
-/// MarkdownUI image provider that loads local files and data: URIs from
-/// disk, and falls back to MarkdownUI's network-backed default for
-/// `http(s)` URLs. Relative paths in `![alt](path)` are resolved
-/// against the markdown file's parent directory so adjacent images
-/// "just work" the way they do on GitHub or any other viewer.
-struct LocalImageProvider: ImageProvider {
-    let baseURL: URL?
-    /// Gate for `http(s)` images. When false, remote URLs render a clickable
-    /// "Remote image blocked" placeholder instead of triggering a network
-    /// fetch. Default off — viewers shouldn't reach out to arbitrary servers
-    /// without the user opting in (privacy + tracking-pixel hygiene, mirrors
-    /// Apple Mail's default behavior).
-    let loadRemoteImages: Bool
-    let onOpenImage: (NSImage, String, URL?) -> Void
-
-    func makeImage(url: URL?) -> some View {
-        Group {
-            if let url = url {
-                content(for: url)
-            } else {
-                EmptyView()
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func content(for url: URL) -> some View {
-        let resolved = resolve(url)
-        if resolved.scheme == "data" {
-            dataURIImage(resolved)
-        } else if resolved.isFileURL {
-            localFileImage(resolved)
-        } else if loadRemoteImages {
-            // Use our own fetcher so we control the failure path. MarkdownUI's
-            // `DefaultImageProvider` silently renders nothing on a 404 / DNS
-            // failure / non-image response, which leaves the user staring at
-            // an empty space wondering whether the toggle worked.
-            RemoteImageView(url: resolved, onOpenImage: onOpenImage)
-        } else {
-            blockedRemoteImagePlaceholder(for: resolved)
-        }
-    }
-
-    private func resolve(_ url: URL) -> URL {
-        // Already absolute (file://, https://, data:, …)? Use as-is.
-        if url.scheme != nil { return url }
-        // Relative — resolve against the document's directory if we have one.
-        if let base = baseURL {
-            return URL(fileURLWithPath: url.path, relativeTo: base).standardizedFileURL
-        }
-        // No base — best effort: treat as file path relative to cwd.
-        return URL(fileURLWithPath: url.path).standardizedFileURL
-    }
-
-    @ViewBuilder
-    private func localFileImage(_ url: URL) -> some View {
-        if let nsImage = NSImage(contentsOf: url) {
-            // Cap at the image's intrinsic pixel size so we don't upscale
-            // small assets; the column will naturally shrink it for narrow
-            // windows because of `.aspectRatio(contentMode: .fit)`.
-            let size = nsImage.size
-            Button {
-                onOpenImage(nsImage, url.lastPathComponent, url)
-            } label: {
-                Image(nsImage: nsImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: size.width > 0 ? size.width : nil)
-            }
-            .buttonStyle(.plain)
-            .help("Click to preview image")
-        } else {
-            missingImagePlaceholder(for: url.lastPathComponent)
-        }
-    }
-
-    @ViewBuilder
-    private func dataURIImage(_ url: URL) -> some View {
-        if let nsImage = decodeDataURIImage(url) {
-            let size = nsImage.size
-            Button {
-                onOpenImage(nsImage, "Inline image", url)
-            } label: {
-                Image(nsImage: nsImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: size.width > 0 ? size.width : nil)
-            }
-            .buttonStyle(.plain)
-            .help("Click to preview image")
-        } else {
-            missingImagePlaceholder(for: "inline data:")
-        }
-    }
-
-    private func decodeDataURIImage(_ url: URL) -> NSImage? {
-        // data:[<mime>][;base64],<payload>
-        let raw = url.absoluteString
-        guard raw.hasPrefix("data:"),
-              let comma = raw.firstIndex(of: ",") else { return nil }
-        let metaStart = raw.index(raw.startIndex, offsetBy: 5)
-        let meta = String(raw[metaStart..<comma])
-        let payload = String(raw[raw.index(after: comma)...])
-        guard let data = decodeDataURIPayload(meta: meta, payload: payload) else { return nil }
-        return NSImage(data: data)
-    }
-
-    private func decodeDataURIPayload(meta: String, payload: String) -> Data? {
-        if meta.contains(";base64") {
-            return Data(base64Encoded: payload, options: .ignoreUnknownCharacters)
-        }
-        return payload.removingPercentEncoding?.data(using: .utf8)
-    }
-
-    private func missingImagePlaceholder(for name: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: "photo")
-                .foregroundStyle(.secondary)
-            Text("image not found: \(name)")
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(
-            RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.08))
-        )
-    }
-
-    /// Inert stand-in for a remote image when remote fetching is off. Click
-    /// pops the View menu open with "Load Remote Images" pre-highlighted at
-    /// the cursor (`NSMenu.popUp(positioning:at:in:)`), which gives the user
-    /// a one-click path from "I see a blocked image" to the persistent
-    /// preference toggle.
-    private func blockedRemoteImagePlaceholder(for url: URL) -> some View {
-        Button(action: { Self.revealRemoteImagesMenuItem() }) {
-            HStack(spacing: 8) {
-                Image(systemName: "photo.on.rectangle.angled")
-                    .font(.system(size: 14))
-                    .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Remote image blocked")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                    Text(url.host ?? url.absoluteString)
-                        .font(.system(size: 10, design: .monospaced))
-                        .foregroundStyle(.tertiary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer(minLength: 4)
-                Text("Click to enable")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-            .frame(maxWidth: 480, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.secondary.opacity(0.08))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .strokeBorder(Color.secondary.opacity(0.18), style: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
-            )
-        }
-        .buttonStyle(.plain)
-        .help("Remote images are disabled. Click to open View → Load Remote Images.")
-    }
-
-    /// Pops the View menu open at the current mouse location, with the
-    /// "Load Remote Images" item positioned (and pre-highlighted) under the
-    /// cursor. Walks `NSApp.mainMenu` rather than holding a menu reference
-    /// because the menu is constructed by SwiftUI's `CommandGroup` and we
-    /// don't get a handle back from that API.
-    static func revealRemoteImagesMenuItem() {
-        guard let viewMenu = NSApp.mainMenu?.item(withTitle: "View")?.submenu else { return }
-        let target = viewMenu.items.first(where: {
-            $0.title.localizedCaseInsensitiveContains("remote image")
-        })
-        let location = NSEvent.mouseLocation
-        viewMenu.popUp(positioning: target, at: location, in: nil)
-    }
-}
-
-/// Async fetcher for `http(s)` images, used when the user has opted in via
-/// View → Load Remote Images. Replaces MarkdownUI's `DefaultImageProvider`
-/// because the default silently renders nothing on a 404, DNS failure, or
-/// non-image response — that's a confusing UX right after the user
-/// explicitly enabled remote loading. Three states: loading (small
-/// progress indicator on a placeholder), loaded (sized image), failed
-/// (error placeholder showing host + reason).
-///
-/// In-process cache is a single static `NSCache<NSString, NSImage>` keyed
-/// on the URL's absolute string. Cap is the `NSCache` default; macOS
-/// will purge under memory pressure. No persistent disk cache —
-/// URLSession's default cache layer covers HTTP-level reuse.
-struct RemoteImageView: View {
-    let url: URL
-    let onOpenImage: (NSImage, String, URL?) -> Void
-
-    @State private var image: NSImage?
-    @State private var failure: String?
-
-    static private let cache: NSCache<NSString, NSImage> = {
-        let c = NSCache<NSString, NSImage>()
-        c.countLimit = 64
-        return c
-    }()
-
-    var body: some View {
-        Group {
-            if let image {
-                let size = image.size
-                Button {
-                    onOpenImage(image, url.lastPathComponent.isEmpty ? (url.host ?? "Remote image") : url.lastPathComponent, url)
-                } label: {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(maxWidth: size.width > 0 ? size.width : nil)
-                }
-                .buttonStyle(.plain)
-                .help("Click to preview image")
-            } else if let failure {
-                failurePlaceholder(reason: failure)
-            } else {
-                loadingPlaceholder
-            }
-        }
-        .task(id: url.absoluteString) {
-            await load()
-        }
-    }
-
-    private func load() async {
-        let key = url.absoluteString as NSString
-        if let cached = Self.cache.object(forKey: key) {
-            self.image = cached
-            return
-        }
-        // Reset state when the URL changes mid-life (.task rerun).
-        self.image = nil
-        self.failure = nil
-        do {
-            let (data, response) = try await URLSession.shared.data(from: url)
-            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                self.failure = "HTTP \(http.statusCode)"
-                return
-            }
-            guard let img = NSImage(data: data), img.size.width > 0 else {
-                self.failure = "not an image"
-                return
-            }
-            Self.cache.setObject(img, forKey: key)
-            self.image = img
-        } catch is CancellationError {
-            // .task cancelled (URL changed / view recycled). Don't surface
-            // as a failure — caller will re-run with the new URL.
-            return
-        } catch {
-            self.failure = (error as NSError).localizedDescription
-        }
-    }
-
-    private var loadingPlaceholder: some View {
-        HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(url.host ?? url.absoluteString)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(maxWidth: 480, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.secondary.opacity(0.06))
-        )
-    }
-
-    private func failurePlaceholder(reason: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 13))
-                .foregroundStyle(.orange.opacity(0.8))
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Couldn't load remote image")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                Text("\(url.host ?? url.absoluteString) — \(reason)")
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            Spacer(minLength: 4)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(maxWidth: 480, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(Color.orange.opacity(0.06))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(Color.orange.opacity(0.3), style: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
-        )
     }
 }

@@ -69,7 +69,7 @@ func smartenMarkdown(_ source: String) -> String {
         let atLineStart = result.isEmpty || result.last == "\n"
 
         // ---- Thematic break line (setext heading underline or standalone HR) ----
-        // Emit verbatim so MarkdownUI can recognize it as a thematic break.
+        // Emit verbatim so the Markdown parser can recognize it as a thematic break.
         if atLineStart && (c == "-" || c == "*" || c == "_") && codeRun == 0 {
             var end = i
             while end < source.endIndex && source[end] != "\n" {

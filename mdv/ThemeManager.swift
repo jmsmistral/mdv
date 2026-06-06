@@ -1,6 +1,20 @@
 import AppKit
 import SwiftUI
-import MarkdownUI
+
+enum MDVFontFamily: Hashable {
+    case system
+    case custom(String)
+}
+
+extension Color {
+    init(rgba: UInt32) {
+        let red = Double((rgba >> 24) & 0xff) / 255.0
+        let green = Double((rgba >> 16) & 0xff) / 255.0
+        let blue = Double((rgba >> 8) & 0xff) / 255.0
+        let alpha = Double(rgba & 0xff) / 255.0
+        self.init(.sRGB, red: red, green: green, blue: blue, opacity: alpha)
+    }
+}
 
 /// A document theme. Affects only the markdown viewer pane and the sidebar tint —
 /// the rest of the window chrome stays system-light/dark so the app still feels
@@ -35,7 +49,7 @@ struct MDVTheme: Identifiable, Hashable {
 
     /// Font family for body text, headings, blockquote, etc. Code blocks
     /// always use the system monospace regardless of this setting.
-    var bodyFontFamily: FontProperties.Family = .system()
+    var bodyFontFamily: MDVFontFamily = .system
     /// Default body size. SF Pro at 16pt is the macOS body baseline; reading
     /// themes that bundle a custom face often bump this (Sevilla → 17 to match
     /// Alegreya's x-height; Charcoal → 16.5 for half-pt SF Pro crispness).
@@ -70,7 +84,7 @@ struct MDVTheme: Identifiable, Hashable {
 
     // MARK: Heading scale
 
-    /// Heading sizes in em units (relative to body). The MarkdownUI gitHub
+    /// Heading sizes in em units (relative to body). The GitHub-style
     /// scale (2.0 / 1.5 / 1.25) reads as a "designed document"; we tone it
     /// down by default and let weight + spacing carry hierarchy. Themes
     /// can override either way.
@@ -78,14 +92,14 @@ struct MDVTheme: Identifiable, Hashable {
     var h2SizeEm: CGFloat = 1.4
     var h3SizeEm: CGFloat = 1.15
 
-    /// Weight applied to h1–h6. Default `.semibold` matches MarkdownUI's
-    /// gitHub theme. Themes that bundle a heavy face whose Regular is
+    /// Weight applied to h1–h6. Default `.semibold` matches the GitHub-style
+    /// theme. Themes that bundle a heavy face whose Regular is
     /// already visually weighty (OpenDyslexic, Dyslexie) drop this back to
     /// `.regular` so headings differ from body by size + color + rule
     /// instead of doubling-down on weight.
     var headingFontWeight: Font.Weight = .semibold
     /// Weight applied to in-paragraph `**strong**` runs. Default `.semibold`
-    /// matches MarkdownUI's gitHub. Themes whose body face only ships a
+    /// matches the GitHub-style theme. Themes whose body face only ships a
     /// Regular and a heavy weight (OpenDyslexic: 400 + 800) can use `.bold`
     /// here to force the bold variant; themes whose semibold reads cleanly
     /// on its own can leave the default.
@@ -162,6 +176,47 @@ struct CodePalette: Hashable {
     let diffRemove: Color
     let diffAddBg: Color
     let diffRemoveBg: Color
+}
+
+struct MDVFontOption: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let family: MDVFontFamily
+
+    static let themeDefaultID = "theme-default"
+
+    static var all: [MDVFontOption] {
+        [
+            MDVFontOption(id: "system", name: "System", family: .system),
+            MDVFontOption(id: "besley", name: "Besley", family: .custom("Besley")),
+            MDVFontOption(id: "alegreya", name: "Alegreya", family: .custom("Alegreya")),
+            MDVFontOption(
+                id: "dyslexia",
+                name: FontRegistration.dyslexiaBodyFamily,
+                family: .custom(FontRegistration.dyslexiaBodyFamily)
+            ),
+        ]
+    }
+
+    static func byID(_ id: String) -> MDVFontOption? {
+        all.first { $0.id == id }
+    }
+
+    static func id(for family: MDVFontFamily) -> String? {
+        all.first { $0.family == family }?.id
+    }
+
+    static func displayName(for family: MDVFontFamily) -> String {
+        if let match = all.first(where: { $0.family == family }) {
+            return match.name
+        }
+        switch family {
+        case .system:
+            return "System"
+        case .custom(let name):
+            return name
+        }
+    }
 }
 
 extension CodePalette {
@@ -403,212 +458,6 @@ extension CodePalette {
         diffAddBg:    Color(rgba: 0x122319FF),
         diffRemoveBg: Color(rgba: 0x271419FF)
     )
-}
-
-extension MDVTheme {
-    /// Mirror of `Theme.gitHub`'s shape but with explicit per-theme colors. Same
-    /// block builders so spacing/typography stays consistent across themes.
-    var markdownTheme: Theme { markdownTheme(scale: 1.0) }
-
-    /// Same as `markdownTheme` but multiplies the body font size by `scale`.
-    /// Heading sizes are em-relative so they scale automatically with body;
-    /// per-element point spacing is left as-is to match browser-style zoom
-    /// (text grows but the column doesn't change shape).
-    func markdownTheme(scale: CGFloat) -> Theme {
-        let bg = self.background
-        let sbg = self.secondaryBackground
-        let txt = self.text
-        let stxt = self.secondaryText
-        let ttxt = self.tertiaryText
-        let lnk = self.link
-        let bdr = self.border
-        let div = self.divider
-        let bqBar = self.blockquoteBar
-        let head = self.heading
-        let strong = self.strong
-
-        let family = self.bodyFontFamily
-        let bodySize = self.baseFontSize * scale
-        let lineEm = self.paragraphLineSpacingEm
-        let h1 = self.h1SizeEm
-        let h2 = self.h2SizeEm
-        let h3 = self.h3SizeEm
-        let h1Rule = self.showH1Rule
-        let h2Rule = self.showH2Rule
-        let pBottom = self.paragraphBottomSpacing
-        let h1Top = self.h1TopSpacing
-        let h1Bottom = self.h1BottomSpacing
-        let h2Top = self.h2TopSpacing
-        let h2Bottom = self.h2BottomSpacing
-        let h3Top = self.h3TopSpacing
-        let h3Bottom = self.h3BottomSpacing
-        let headWeight = self.headingFontWeight
-        let strongWeight = self.strongFontWeight
-
-        return Theme()
-            .text {
-                FontFamily(family)
-                ForegroundColor(txt)
-                BackgroundColor(bg)
-                FontSize(bodySize)
-            }
-            .code {
-                FontFamilyVariant(.monospaced)
-                FontSize(.em(0.90))                     // up from 0.85 — inline code at body × 0.85 reads small next to a serif body and at our usual sans body sizes
-                BackgroundColor(sbg)
-            }
-            .strong {
-                FontWeight(strongWeight)
-                ForegroundColor(strong)
-            }
-            .link {
-                ForegroundColor(lnk)
-            }
-            .heading1 { configuration in
-                VStack(alignment: .leading, spacing: 0) {
-                    configuration.label
-                        .relativePadding(.bottom, length: .em(0.3))
-                        .relativeLineSpacing(.em(0.125))
-                        .markdownMargin(top: h1Top, bottom: h1Bottom)
-                        .markdownTextStyle {
-                            FontWeight(headWeight)
-                            FontSize(.em(h1))
-                            ForegroundColor(head)
-                        }
-                    if h1Rule { Divider().overlay(div) }
-                }
-            }
-            .heading2 { configuration in
-                VStack(alignment: .leading, spacing: 0) {
-                    configuration.label
-                        .relativePadding(.bottom, length: .em(0.3))
-                        .relativeLineSpacing(.em(0.125))
-                        .markdownMargin(top: h2Top, bottom: h2Bottom)
-                        .markdownTextStyle {
-                            FontWeight(headWeight)
-                            FontSize(.em(h2))
-                            ForegroundColor(head)
-                        }
-                    if h2Rule { Divider().overlay(div) }
-                }
-            }
-            .heading3 { configuration in
-                configuration.label
-                    .relativeLineSpacing(.em(0.125))
-                    .markdownMargin(top: h3Top, bottom: h3Bottom)
-                    .markdownTextStyle {
-                        FontWeight(headWeight)
-                        FontSize(.em(h3))
-                        ForegroundColor(head)
-                    }
-            }
-            .heading4 { configuration in
-                configuration.label
-                    .relativeLineSpacing(.em(0.125))
-                    .markdownMargin(top: 24, bottom: 16)
-                    .markdownTextStyle {
-                        FontWeight(headWeight)
-                        ForegroundColor(head)
-                    }
-            }
-            .heading5 { configuration in
-                configuration.label
-                    .relativeLineSpacing(.em(0.125))
-                    .markdownMargin(top: 24, bottom: 16)
-                    .markdownTextStyle {
-                        FontWeight(headWeight)
-                        FontSize(.em(0.875))
-                        ForegroundColor(head)
-                    }
-            }
-            .heading6 { configuration in
-                configuration.label
-                    .relativeLineSpacing(.em(0.125))
-                    .markdownMargin(top: 24, bottom: 16)
-                    .markdownTextStyle {
-                        FontWeight(headWeight)
-                        FontSize(.em(0.85))
-                        ForegroundColor(ttxt)
-                    }
-            }
-            .paragraph { configuration in
-                configuration.label
-                    .fixedSize(horizontal: false, vertical: true)
-                    .relativeLineSpacing(.em(lineEm))
-                    .markdownMargin(top: 0, bottom: pBottom)
-            }
-            .blockquote { configuration in
-                HStack(spacing: 0) {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(bqBar)
-                        .relativeFrame(width: .em(0.2))
-                    configuration.label
-                        .markdownTextStyle { ForegroundColor(stxt) }
-                        .relativePadding(.horizontal, length: .em(1))
-                }
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            .codeBlock { configuration in
-                // CodeBlockChrome owns the scroll/wrap container, the
-                // language label, the hover toolbar, and the right-click
-                // menu. Font + colors are set inside MDVCodeSyntaxHighlighter —
-                // the configuration.label here is the Text we produced and we
-                // don't apply markdownTextStyle font/size on top of it.
-                CodeBlockChrome(configuration: configuration, theme: self)
-                    .markdownMargin(top: 0, bottom: 16)
-            }
-            .listItem { configuration in
-                configuration.label
-                    .markdownMargin(top: .em(0.25))
-            }
-            .taskListMarker { configuration in
-                // Quieter than MarkdownUI's gitHub default (Color.checkbox /
-                // Color.checkboxBackground), but checked vs unchecked has to
-                // remain legible at a glance. Checked: filled square at body
-                // color, opacity .75. Unchecked: empty square at tertiary
-                // color, opacity .40. The opacity + color delta does the
-                // distinguishing work, not the SF Symbol shape alone.
-                if configuration.isCompleted {
-                    Image(systemName: "checkmark.square.fill")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(txt.opacity(0.75))
-                        .baselineOffset(1)
-                        .relativeFrame(minWidth: .em(1.5), alignment: .trailing)
-                } else {
-                    Image(systemName: "square")
-                        .font(.system(size: 12.5))
-                        .foregroundStyle(ttxt.opacity(0.40))
-                        .baselineOffset(1)
-                        .relativeFrame(minWidth: .em(1.5), alignment: .trailing)
-                }
-            }
-            .table { configuration in
-                configuration.label
-                    .fixedSize(horizontal: false, vertical: true)
-                    .markdownTableBorderStyle(.init(color: bdr))
-                    .markdownTableBackgroundStyle(.alternatingRows(bg, sbg))
-                    .markdownMargin(top: 0, bottom: 16)
-            }
-            .tableCell { configuration in
-                configuration.label
-                    .markdownTextStyle {
-                        if configuration.row == 0 {
-                            FontWeight(.semibold)
-                        }
-                        BackgroundColor(nil)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 13)
-                    .relativeLineSpacing(.em(0.25))
-            }
-            .thematicBreak {
-                Divider()
-                    .relativeFrame(height: .em(0.25))
-                    .overlay(bdr)
-                    .markdownMargin(top: 24, bottom: 24)
-            }
-    }
 }
 
 // MARK: - Catalog
@@ -867,7 +716,7 @@ extension MDVTheme {
     /// **Two weight overrides are required for OpenDyslexic.** Its Regular is
     /// already heavy by design (weighted glyph bottoms), and its only other
     /// upright weight is OS/2 usWeightClass **800** (declared as ExtraBold).
-    /// MarkdownUI's default `.semibold` heading weight resolves to that 800
+    /// The default `.semibold` heading weight resolves to that 800
     /// ExtraBold — every heading then reads as a wall of bold. The theme
     /// forces `headingFontWeight = .regular` so headings differ from body
     /// only by size + color + rule, and `strongFontWeight = .bold` so
@@ -972,10 +821,12 @@ final class ThemeManager: ObservableObject {
 
     @AppStorage("mdv_theme_id") private var storedID: String = MDVTheme.default.id
     @AppStorage("mdv_font_scale") private var storedFontScale: Double = 1.0
+    @AppStorage("mdv_font_override_id") private var storedFontOverrideID: String = MDVFontOption.themeDefaultID
 
     /// What the user picked — may be `systemID`. Use this for menu
     /// checkmarks; use `current` for actual rendering.
     @Published private(set) var selectedID: String = MDVTheme.default.id
+    @Published private(set) var selectedFontID: String = MDVFontOption.themeDefaultID
     @Published var current: MDVTheme = .default
 
     /// Persistent zoom multiplier applied on top of the active theme's
@@ -994,8 +845,9 @@ final class ThemeManager: ObservableObject {
 
     init() {
         self.selectedID = storedID
+        self.selectedFontID = storedFontOverrideID
         self.fontScale = Self.clampScale(storedFontScale)
-        self.current = Self.resolve(id: storedID)
+        self.current = Self.resolve(id: storedID, fontID: storedFontOverrideID)
         // KVO on effectiveAppearance: the OS posts when the user toggles
         // dark mode, when scheduled night-shift fires, or when the
         // appearance is forced on a per-window basis. We only re-resolve
@@ -1021,7 +873,28 @@ final class ThemeManager: ObservableObject {
     func setSelection(_ id: String) {
         selectedID = id
         storedID = id
-        current = Self.resolve(id: id)
+        current = Self.resolve(id: id, fontID: selectedFontID)
+    }
+
+    func setFontSelection(_ id: String) {
+        selectedFontID = id
+        storedFontOverrideID = id
+        current = Self.resolve(id: selectedID, fontID: id)
+    }
+
+    func isThemeDefaultFont(_ option: MDVFontOption) -> Bool {
+        option.family == Self.resolveTheme(id: selectedID).bodyFontFamily
+    }
+
+    var themeDefaultFontName: String {
+        MDVFontOption.displayName(for: Self.resolveTheme(id: selectedID).bodyFontFamily)
+    }
+
+    var selectedFontName: String {
+        if selectedFontID == MDVFontOption.themeDefaultID {
+            return "Theme Default"
+        }
+        return MDVFontOption.byID(selectedFontID)?.name ?? themeDefaultFontName
     }
 
     func zoomIn()    { setFontScale(fontScale + Self.fontScaleStep) }
@@ -1044,11 +917,19 @@ final class ThemeManager: ObservableObject {
 
     private func systemAppearanceChanged() {
         guard selectedID == Self.systemID else { return }
-        let resolved = Self.resolve(id: Self.systemID)
+        let resolved = Self.resolve(id: Self.systemID, fontID: selectedFontID)
         if resolved.id != current.id { current = resolved }
     }
 
-    private static func resolve(id: String) -> MDVTheme {
+    private static func resolve(id: String, fontID: String) -> MDVTheme {
+        var theme = resolveTheme(id: id)
+        if fontID != MDVFontOption.themeDefaultID, let option = MDVFontOption.byID(fontID) {
+            theme.bodyFontFamily = option.family
+        }
+        return theme
+    }
+
+    private static func resolveTheme(id: String) -> MDVTheme {
         if id == systemID {
             return systemIsDark() ? .twilight : .highContrast
         }
