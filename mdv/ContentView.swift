@@ -100,6 +100,7 @@ struct ContentView: View {
     /// re-enter what they just left. Cleared on any fresh navigation that
     /// branches the history (i.e. anything that pushes onto backStack).
     @State private var forwardStack: [NavSnapshot] = []
+    @State private var helpReturnSnapshot: HelpReturnSnapshot? = nil
     /// Last value of `selectedEntry` — `.onChange` reads this to know
     /// what to push to `backStack`. macOS 13's single-arg onChange
     /// doesn't surface the old value directly.
@@ -221,6 +222,14 @@ struct ContentView: View {
     @State private var hoveredHit: UUID? = nil
     @State private var globalSelectedHitIndex: Int? = nil
     @FocusState private var globalSearchFocused: Bool
+    @State private var themeMenuHovered = false
+    @State private var fontMenuHovered = false
+
+    private struct HelpReturnSnapshot {
+        let root: URL
+        let selectedPath: String?
+        let topBlockIndex: Int
+    }
 
     /// Tracks which pane the user most recently clicked into, so Cmd-F can route
     /// the find action correctly. SwiftUI's List on macOS doesn't reliably hand
@@ -394,7 +403,7 @@ struct ContentView: View {
         .modifier(NotificationHandlers(
             openFile: openFileDialog,
             openFileInNewWindow: openFileDialogInNewWindow,
-            openURLInWindow: { url in loadFile(url) },
+            openURLInWindow: { url in openURLInCurrentWindow(url) },
             findInDocument: {
                 if shouldRouteToGlobalSearch() { focusGlobalSearch() } else { openFind() }
             },
@@ -413,7 +422,7 @@ struct ContentView: View {
             toggleSidebar: toggleSidebar
         ))
         .onOpenURL { url in
-            loadFile(url)
+            openURLInCurrentWindow(url)
         }
         .onDrop(of: [.fileURL], isTargeted: nil) { providers in
             handleDrop(providers)
@@ -1163,12 +1172,13 @@ struct ContentView: View {
                 ))
             }
         } label: {
-            toolbarIcon(systemName: "paintpalette")
+            toolbarIcon(systemName: "paintpalette", isActive: themeMenuHovered)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize()
+        .onHover { themeMenuHovered = $0 }
         .help(themeMenuHelpText)
     }
 
@@ -1202,12 +1212,13 @@ struct ContentView: View {
                 }
             }
         } label: {
-            toolbarIconText("A")
+            toolbarIconText("A", isActive: fontMenuHovered)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .buttonStyle(.plain)
         .fixedSize()
+        .onHover { fontMenuHovered = $0 }
         .help(fontMenuHelpText)
     }
 
@@ -2439,6 +2450,10 @@ struct ContentView: View {
     }
 
     private func goBack() {
+        if isViewingHelp, let helpReturnSnapshot {
+            restoreFromHelp(helpReturnSnapshot)
+            return
+        }
         guard let prev = backStack.popLast() else { return }
         if let current = selectedEntry {
             forwardStack.append(NavSnapshot(entry: current, topBlockIndex: topVisibleBlock))
@@ -2452,6 +2467,19 @@ struct ContentView: View {
             backStack.append(NavSnapshot(entry: current, topBlockIndex: topVisibleBlock))
         }
         applySnapshot(next)
+    }
+
+    private var isViewingHelp: Bool {
+        guard let path = selectedEntry?.path else { return false }
+        return HelpManager.isHelpURL(URL(fileURLWithPath: path))
+    }
+
+    private func restoreFromHelp(_ snapshot: HelpReturnSnapshot) {
+        helpReturnSnapshot = nil
+        loadDirectory(snapshot.root, preferredPath: snapshot.selectedPath)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            pendingAnchorBlock = snapshot.topBlockIndex
+        }
     }
 
     /// Push a snapshot of the current view onto `backStack` for a
@@ -2628,6 +2656,26 @@ struct ContentView: View {
 
     private func openFileDialogInNewWindow() {
         openFileDialog()
+    }
+
+    private func openURLInCurrentWindow(_ url: URL) {
+        if HelpManager.isHelpURL(url) {
+            openHelpDocument(url)
+        } else {
+            loadFile(url)
+        }
+    }
+
+    private func openHelpDocument(_ url: URL) {
+        if let root = wiki.rootURL,
+           !isViewingHelp {
+            helpReturnSnapshot = HelpReturnSnapshot(
+                root: root,
+                selectedPath: selectedEntry?.path,
+                topBlockIndex: topVisibleBlock
+            )
+        }
+        loadFile(url)
     }
 
     private func spawnNewWindow(with url: URL) {

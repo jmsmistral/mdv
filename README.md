@@ -19,7 +19,8 @@ generated `.app` bundle for local development without installing into
 - Recursively discover `.md`, `.markdown`, `.mdown`, and `.mkd` files.
 - Restore the last opened wiki directory and selected document on launch.
 - Refresh the wiki manually when files are added, removed, or renamed.
-- Search across the currently opened wiki using SQLite FTS5.
+- Search across Markdown file contents and filenames in the currently opened
+  wiki using SQLite FTS5.
 - Navigate wiki search results with `Control-J` / `Control-K` and open the
   highlighted result with Return. While wiki search stays focused, use
   `Control-N` / `Control-P` to move through matches inside the opened file.
@@ -39,6 +40,8 @@ generated `.app` bundle for local development without installing into
 - Support built-in color themes, persistent font overrides, zoom, table-of-contents
   navigation, and optional remote image loading.
 - Provide an optional command-line launcher script.
+- Open built-in help with `Command-?`; pressing `Command-Left Arrow` from help
+  returns to the previously opened wiki.
 
 ## Requirements
 

@@ -32,6 +32,10 @@ enum HelpManager {
         return dest
     }
 
+    static func isHelpURL(_ url: URL) -> Bool {
+        url.standardizedFileURL.path == userHelpURL().standardizedFileURL.path
+    }
+
     private static func userHelpURL() -> URL {
         let appSupport = FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)

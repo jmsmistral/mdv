@@ -93,7 +93,8 @@ Schema areas:
 Search indexing is root-scoped. When a wiki directory is opened or refreshed,
 `ContentView.indexWikiDocuments()` calls `Database.replaceSearchIndex(paths:)`
 with the active wiki document paths. Wiki search then restricts queries to those
-paths.
+paths. The FTS index includes both Markdown body content and Markdown filenames,
+with filename matches weighted higher for ranking.
 
 ## Search
 
@@ -115,6 +116,11 @@ another wiki result resets local find navigation to the first in-file match.
 Search-result openings intentionally bypass saved scroll restoration for that
 document so the first local match, not the last reading position, determines the
 landing viewport.
+
+Built-in help is materialized as a Markdown file under Application Support and
+opened through the same renderer as wiki documents. Before Help.md replaces the
+active wiki root, `ContentView` records the current wiki root, selected file, and
+top-visible block. `Command-Left Arrow` from Help.md restores that snapshot.
 
 ## Bookmarks
 

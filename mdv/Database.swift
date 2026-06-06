@@ -497,11 +497,12 @@ final class Database {
         SELECT
             a.path,
             a.filename,
+            snippet(articles_fts, 0, char(2), char(3), '…', 8),
             snippet(articles_fts, 1, char(2), char(3), '…', 14)
         FROM articles_fts f
         JOIN articles a ON a.id = f.rowid
         WHERE articles_fts MATCH ?
-        ORDER BY rank
+        ORDER BY bm25(articles_fts, 6.0, 1.0, 0.0)
         LIMIT ?;
         """
 
@@ -516,7 +517,11 @@ final class Database {
             let path     = String(cString: sqlite3_column_text(stmt, 0))
             if let paths, !paths.contains(path) { continue }
             let filename = String(cString: sqlite3_column_text(stmt, 1))
-            let snippet  = String(cString: sqlite3_column_text(stmt, 2))
+            let filenameSnippet = String(cString: sqlite3_column_text(stmt, 2))
+            let contentSnippet = String(cString: sqlite3_column_text(stmt, 3))
+            let snippet = contentSnippet.contains("\u{2}")
+                ? contentSnippet
+                : filenameSnippet
             hits.append(SearchHit(path: path, filename: filename, snippet: snippet))
         }
         return hits
@@ -525,8 +530,11 @@ final class Database {
     /// Build a safe FTS5 MATCH expression: each token wrapped in double-quotes (escaping
     /// embedded `"` per FTS5 rules), suffixed with `*` for prefix matching, ANDed together.
     static func makeFTSQuery(from input: String) -> String {
-        let tokens = input
-            .components(separatedBy: .whitespacesAndNewlines)
+        let tokens = input.unicodeScalars
+            .split { scalar in
+                !(CharacterSet.alphanumerics.contains(scalar) || scalar == "_")
+            }
+            .map { String(String.UnicodeScalarView($0)) }
             .filter { !$0.isEmpty }
         let parts: [String] = tokens.compactMap { tok in
             let stripped = tok.unicodeScalars.filter { scalar in
