@@ -165,6 +165,7 @@ struct ContentView: View {
     /// rewritten by an external editor) do NOT snap the viewport back —
     /// FileWatcher mutates rawMarkdown directly, bypassing `loadCurrentEntry`.
     @State private var pendingScrollRestore: Bool = false
+    @State private var suppressNextScrollRestore: Bool = false
 
     /// In-memory placeholder slot (⌘0). Holds "the spot I want to flip back to."
     /// Not persisted — pure per-window navigation state, like Vim's last-jump
@@ -205,6 +206,7 @@ struct ContentView: View {
     @State private var query = ""
     @State private var matches: [SearchMatch] = []
     @State private var currentMatchIndex: Int = 0
+    @State private var findScrollNonce: Int = 0
     @State private var findFieldRequestFocus: Bool = false
     @StateObject private var keyMonitor = KeyMonitor()
     @StateObject private var imagePreviewKeyMonitor = KeyMonitor()
@@ -217,6 +219,7 @@ struct ContentView: View {
     @State private var globalHits: [Database.SearchHit] = []
     @State private var globalSearchToken: Int = 0
     @State private var hoveredHit: UUID? = nil
+    @State private var globalSelectedHitIndex: Int? = nil
     @FocusState private var globalSearchFocused: Bool
 
     /// Tracks which pane the user most recently clicked into, so Cmd-F can route
@@ -381,6 +384,13 @@ struct ContentView: View {
         .animation(.easeOut(duration: 0.22), value: sidebarCollapsed)
         .navigationTitle(selectedEntry?.filename ?? "mdv")
         .toolbar { toolbarContent }
+        .background(
+            GlobalSearchKeyHandler(
+                isActive: globalSearchVisible && globalSearchFocused,
+                onEvent: handleGlobalSearchKey
+            )
+            .frame(width: 0, height: 0)
+        )
         .modifier(NotificationHandlers(
             openFile: openFileDialog,
             openFileInNewWindow: openFileDialogInNewWindow,
@@ -486,8 +496,9 @@ struct ContentView: View {
             // `pendingAnchorBlock` nil leaves the user wherever the
             // previous doc was scrolled to. Defaulting to 0 (top of doc)
             // makes the landing deterministic.
-            let shouldRestoreScroll = pendingScrollRestore && !anchorClaimed
+            let shouldRestoreScroll = pendingScrollRestore && !anchorClaimed && !suppressNextScrollRestore
             pendingScrollRestore = false
+            suppressNextScrollRestore = false
             if shouldRestoreScroll, let entry = selectedEntry {
                 var landingBlock = 0
                 if let saved = Database.shared.loadScrollPosition(path: entry.path),
@@ -718,7 +729,7 @@ struct ContentView: View {
                 .foregroundStyle(themes.current.text)
                 .focused($globalSearchFocused)
                 .onSubmit {
-                    if let first = globalHits.first { openHit(first) }
+                    openSelectedGlobalHit()
                 }
                 .onExitCommand {
                     closeSidebarSearch()
@@ -742,7 +753,10 @@ struct ContentView: View {
                 .stroke(globalSearchFocused ? themes.current.accent.opacity(0.5) : Color.clear, lineWidth: 1)
         )
         .animation(.easeOut(duration: 0.12), value: globalSearchFocused)
-        .onChange(of: globalQuery) { _ in runGlobalSearch() }
+        .onChange(of: globalQuery) { _ in
+            globalSelectedHitIndex = nil
+            runGlobalSearch()
+        }
     }
 
     // MARK: - Global search results
@@ -762,41 +776,54 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 0) {
-                            Text("\(globalHits.count) match\(globalHits.count == 1 ? "" : "es")")
-                                .font(.system(size: 11, weight: .semibold))
-                                .textCase(.uppercase)
-                                .tracking(0.6)
-                                .foregroundStyle(.tertiary)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.top, 4)
-                        .padding(.bottom, 6)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 0) {
+                                Text("\(globalHits.count) match\(globalHits.count == 1 ? "" : "es")")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .textCase(.uppercase)
+                                    .tracking(0.6)
+                                    .foregroundStyle(.tertiary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.top, 4)
+                            .padding(.bottom, 6)
 
-                        ForEach(globalHits) { hit in
-                            hitRow(hit)
-                                .contextMenu {
-                                    Button("Open") { openHit(hit) }
-                                    Button("Reveal in Finder") {
-                                        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: hit.path)])
+                            ForEach(Array(globalHits.enumerated()), id: \.element.id) { index, hit in
+                                hitRow(hit, isSelected: index == globalSelectedHitIndex)
+                                    .id(hit.id)
+                                    .contextMenu {
+                                        Button("Open") { openHit(hit) }
+                                        Button("Reveal in Finder") {
+                                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: hit.path)])
+                                        }
                                     }
-                                }
+                            }
+                        }
+                        .padding(.bottom, 8)
+                    }
+                    .onChange(of: globalSelectedHitIndex) { index in
+                        guard let index, globalHits.indices.contains(index) else { return }
+                        withAnimation(.easeOut(duration: 0.14)) {
+                            proxy.scrollTo(globalHits[index].id, anchor: .center)
                         }
                     }
-                    .padding(.bottom, 8)
                 }
             }
         }
     }
 
-    private func hitRow(_ hit: Database.SearchHit) -> some View {
+    private func hitRow(_ hit: Database.SearchHit, isSelected: Bool) -> some View {
         let isHovered = hoveredHit == hit.id
         let isCurrent = selectedEntry?.path == hit.path
+        let fill = isCurrent
+            ? Color.accentColor
+            : (isSelected ? themes.current.accent.opacity(themes.current.isDark ? 0.22 : 0.14) : (isHovered ? Color.primary.opacity(0.06) : Color.clear))
 
         return Button {
+            globalSelectedHitIndex = globalHits.firstIndex { $0.id == hit.id }
             openHit(hit)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
@@ -833,7 +860,11 @@ struct ContentView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(isCurrent ? Color.accentColor : (isHovered ? Color.primary.opacity(0.06) : Color.clear))
+                    .fill(fill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(isSelected && !isCurrent ? themes.current.accent.opacity(0.45) : Color.clear, lineWidth: 1)
             )
             .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
@@ -880,22 +911,82 @@ struct ContentView: View {
         let token = globalSearchToken
         guard !q.trimmingCharacters(in: .whitespaces).isEmpty else {
             globalHits = []
+            globalSelectedHitIndex = nil
             return
         }
         let paths = Set(wiki.documents.map { $0.path })
         guard !paths.isEmpty else {
             globalHits = []
+            globalSelectedHitIndex = nil
             return
         }
         Database.shared.search(query: q, paths: paths) { hits in
             // Drop stale results from a query the user has since edited.
             guard token == globalSearchToken else { return }
             globalHits = hits
+            globalSelectedHitIndex = hits.isEmpty ? nil : 0
         }
+    }
+
+    private func handleGlobalSearchKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let key = event.charactersIgnoringModifiers?.lowercased()
+        if flags.contains(.control),
+           !flags.contains(.command),
+           !flags.contains(.option),
+           !flags.contains(.shift) {
+            if key == "j" {
+                moveGlobalSelection(by: 1)
+                return true
+            }
+            if key == "k" {
+                moveGlobalSelection(by: -1)
+                return true
+            }
+            if key == "n" {
+                nextMatch()
+                return true
+            }
+            if key == "p" {
+                previousMatch()
+                return true
+            }
+        }
+        if event.keyCode == 36 || event.keyCode == 76 {
+            openSelectedGlobalHit()
+            return true
+        }
+        return false
+    }
+
+    private func moveGlobalSelection(by delta: Int) {
+        guard !globalHits.isEmpty else { return }
+        let current = globalSelectedHitIndex ?? (delta > 0 ? -1 : globalHits.count)
+        let next = min(max(current + delta, 0), globalHits.count - 1)
+        guard next != globalSelectedHitIndex else { return }
+        globalSelectedHitIndex = next
+    }
+
+    private func openSelectedGlobalHit() {
+        guard !globalHits.isEmpty else { return }
+        let index = globalSelectedHitIndex ?? 0
+        guard globalHits.indices.contains(index) else {
+            openHit(globalHits[0])
+            return
+        }
+        openHit(globalHits[index])
     }
 
     private func openHit(_ hit: Database.SearchHit) {
         let q = globalQuery
+        let changesDocument = selectedEntry?.path != hit.path
+        currentMatchIndex = 0
+        findScrollNonce &+= 1
+        suppressNextScrollRestore = changesDocument
+        tocScrollTrigger = nil
+        if changesDocument {
+            pendingAnchorBlock = nil
+        }
         selectDocument(path: hit.path)
         // Keep the search field focused and the hit list visible so the user can
         // click multiple results in turn without re-typing. Seed the in-document find
@@ -906,6 +997,8 @@ struct ContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
             query = q
             recomputeMatches()
+            currentMatchIndex = 0
+            findScrollNonce &+= 1
             withAnimation(.easeOut(duration: 0.18)) {
                 isSearching = true
             }
@@ -918,6 +1011,7 @@ struct ContentView: View {
     private func clearGlobalSearch() {
         globalQuery = ""
         globalHits = []
+        globalSelectedHitIndex = nil
         globalSearchFocused = false
     }
 
@@ -1006,17 +1100,20 @@ struct ContentView: View {
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
             Button(action: openFileDialog) {
-                Image(systemName: "plus")
+                toolbarIcon(systemName: "plus")
             }
+            .buttonStyle(.plain)
             .help("Open wiki folder (⌘O)")
         }
         ToolbarItem(placement: .primaryAction) {
             Button(action: refreshWiki) {
-                Image(systemName: "arrow.clockwise")
+                toolbarIcon(systemName: "arrow.clockwise")
             }
+            .buttonStyle(.plain)
             .help("Refresh wiki")
             .disabled(wiki.rootURL == nil)
         }
+        ToolbarItem(placement: .primaryAction) { findButton }
         ToolbarItem(placement: .primaryAction) { editButton }
         ToolbarItem(placement: .primaryAction) { themeMenu }
         ToolbarItem(placement: .primaryAction) { fontMenu }
@@ -1024,9 +1121,9 @@ struct ContentView: View {
             Button {
                 addBookmarkAtCurrentSpot()
             } label: {
-                Image(systemName: hasAnyBookmarkForCurrentFile ? "bookmark.fill" : "bookmark")
-                    .foregroundStyle(hasAnyBookmarkForCurrentFile ? Color.accentColor : Color.primary)
+                toolbarIcon(systemName: hasAnyBookmarkForCurrentFile ? "bookmark.fill" : "bookmark", isActive: hasAnyBookmarkForCurrentFile)
             }
+            .buttonStyle(.plain)
             .help("Bookmark Current Spot (⌘D)")
             .disabled(selectedEntry == nil)
         }
@@ -1035,9 +1132,9 @@ struct ContentView: View {
                 inspectorVisible.toggle()
                 if inspectorVisible { bookmarks.refreshFileExistence() }
             } label: {
-                Image(systemName: "sidebar.right")
-                    .foregroundStyle(inspectorVisible ? Color.accentColor : Color.primary)
+                toolbarIcon(systemName: "sidebar.right", isActive: inspectorVisible)
             }
+            .buttonStyle(.plain)
             .help("Toggle Inspector (⌥⌘0)")
             .keyboardShortcut("0", modifiers: [.command, .option])
         }
@@ -1066,10 +1163,11 @@ struct ContentView: View {
                 ))
             }
         } label: {
-            Image(systemName: "paintpalette")
+            toolbarIcon(systemName: "paintpalette")
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .fixedSize()
         .help(themeMenuHelpText)
     }
@@ -1104,11 +1202,11 @@ struct ContentView: View {
                 }
             }
         } label: {
-            Text("A")
-                .font(.system(size: 13, weight: .semibold))
+            toolbarIconText("A")
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .buttonStyle(.plain)
         .fixedSize()
         .help(fontMenuHelpText)
     }
@@ -1118,6 +1216,31 @@ struct ContentView: View {
             return "Font: Theme Default — \(themes.themeDefaultFontName)"
         }
         return "Font: \(themes.selectedFontName)"
+    }
+
+    private func toolbarIcon(systemName: String, isActive: Bool = false) -> some View {
+        ToolbarIconChrome(isActive: isActive) {
+            Image(systemName: systemName)
+                .font(.system(size: 17, weight: .regular))
+        }
+    }
+
+    private func toolbarIconText(_ text: String, isActive: Bool = false) -> some View {
+        ToolbarIconChrome(isActive: isActive) {
+            Text(text)
+                .font(.system(size: 14, weight: .semibold))
+        }
+    }
+
+    private var findButton: some View {
+        Button {
+            openFind()
+        } label: {
+            toolbarIcon(systemName: "magnifyingglass", isActive: isSearching)
+        }
+        .buttonStyle(.plain)
+        .disabled(rawMarkdown.isEmpty)
+        .help("Find in document (⌘F)")
     }
 
     // MARK: - External editor
@@ -1134,8 +1257,9 @@ struct ContentView: View {
                 openCurrentFileInEditor()
             }
         } label: {
-            Image(systemName: "pencil")
+            toolbarIcon(systemName: "pencil")
         }
+        .buttonStyle(.plain)
         .disabled(!editorAppPath.isEmpty && selectedEntry == nil)
         .help(editorAppPath.isEmpty
               ? "Edit (choose an external editor)"
@@ -1385,6 +1509,7 @@ struct ContentView: View {
                     loadRemoteImages: loadRemoteImages,
                     findQuery: isSearching ? query : "",
                     currentMatchIndex: currentMatchIndex,
+                    findScrollNonce: findScrollNonce,
                     scrollTarget: tocScrollTrigger ?? pendingAnchorBlock,
                     fragmentTarget: nil,
                     onTopBlockChanged: { idx in
@@ -1423,29 +1548,6 @@ struct ContentView: View {
         }
         .background(themes.current.background)
         .environment(\.colorScheme, themes.current.isDark ? .dark : .light)
-        .overlay(alignment: .topTrailing) {
-            if !isSearching {
-                Button {
-                    openFind()
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(themes.current.secondaryText)
-                        .frame(width: 28, height: 28)
-                        .background(
-                            Circle().fill(themes.current.secondaryBackground)
-                        )
-                        .overlay(
-                            Circle().stroke(themes.current.border, lineWidth: 0.5)
-                        )
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 10)
-                .padding(.trailing, 12)
-                .help("Find in document (⌘F)")
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
-            }
-        }
         .overlay(alignment: .top) {
             if isSearching {
                 findBar
@@ -3065,6 +3167,50 @@ private struct BlockTextSelection: ViewModifier {
 
 // MARK: - Find text field
 
+struct GlobalSearchKeyHandler: NSViewRepresentable {
+    let isActive: Bool
+    let onEvent: (NSEvent) -> Bool
+
+    func makeNSView(context: Context) -> NSView {
+        context.coordinator.install()
+        return NSView(frame: .zero)
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        context.coordinator.isActive = isActive
+        context.coordinator.onEvent = onEvent
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(isActive: isActive, onEvent: onEvent)
+    }
+
+    final class Coordinator {
+        var isActive: Bool
+        var onEvent: (NSEvent) -> Bool
+        private var monitor: Any?
+
+        init(isActive: Bool, onEvent: @escaping (NSEvent) -> Bool) {
+            self.isActive = isActive
+            self.onEvent = onEvent
+        }
+
+        func install() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, self.isActive else { return event }
+                return self.onEvent(event) ? nil : event
+            }
+        }
+
+        deinit {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+            }
+        }
+    }
+}
+
 struct FindField: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
@@ -3134,6 +3280,39 @@ struct FindField: NSViewRepresentable {
 }
 
 // MARK: - Visual Effect (vibrancy)
+
+private struct ToolbarIconChrome<Content: View>: View {
+    let isActive: Bool
+    let content: Content
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var isHovered = false
+
+    init(isActive: Bool = false, @ViewBuilder content: () -> Content) {
+        self.isActive = isActive
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .foregroundStyle(Color.primary)
+            .opacity(isEnabled ? 1 : 0.38)
+            .frame(width: 30, height: 30)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(backgroundFill)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .onHover { isHovered = isEnabled && $0 }
+    }
+
+    private var backgroundFill: Color {
+        guard isEnabled else { return Color.clear }
+        if isActive {
+            return Color.primary.opacity(isHovered ? 0.18 : 0.12)
+        }
+        return isHovered ? Color.primary.opacity(0.10) : Color.clear
+    }
+}
 
 struct VisualEffectView: NSViewRepresentable {
     let material: NSVisualEffectView.Material

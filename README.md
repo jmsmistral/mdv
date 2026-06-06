@@ -20,6 +20,9 @@ generated `.app` bundle for local development without installing into
 - Restore the last opened wiki directory and selected document on launch.
 - Refresh the wiki manually when files are added, removed, or renamed.
 - Search across the currently opened wiki using SQLite FTS5.
+- Navigate wiki search results with `Control-J` / `Control-K` and open the
+  highlighted result with Return. While wiki search stays focused, use
+  `Control-N` / `Control-P` to move through matches inside the opened file.
 - Render Markdown with tables, links, blockquotes, code blocks, images, and
   math notation.
 - Render GitHub-compatible math with `$...$` or `\(...\)` inline delimiters,
@@ -33,7 +36,7 @@ generated `.app` bundle for local development without installing into
 - Navigate bookmarks with `Command-1` through `Command-5`.
 - Track per-file scroll position and restore it when returning to a document.
 - Watch the current file for disk changes and reload it automatically.
-- Support built-in themes, persistent font overrides, zoom, table-of-contents
+- Support built-in color themes, persistent font overrides, zoom, table-of-contents
   navigation, and optional remote image loading.
 - Provide an optional command-line launcher script.
 

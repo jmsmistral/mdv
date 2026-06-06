@@ -210,8 +210,11 @@ hr {
 }
 
 img {
+  display: block;
   max-width: 100%;
   height: auto;
+  margin: 12px auto 18px;
+  cursor: zoom-in;
 }
 
 .mdv-remote-blocked,

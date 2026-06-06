@@ -106,6 +106,16 @@ Wiki search results include the filename, a snippet, and the path. Opening a hit
 selects the document, loads it, and activates document find using the same query
 so the matched content is visible in context.
 
+While wiki search is focused, `Control-J` and `Control-K` move the highlighted
+result down and up. Return opens the highlighted result and keeps wiki search
+active so the user can continue walking the result list. The opened document's
+local find query is seeded from the wiki query, and `Control-N` / `Control-P`
+move through local matches without taking focus away from wiki search. Opening
+another wiki result resets local find navigation to the first in-file match.
+Search-result openings intentionally bypass saved scroll restoration for that
+document so the first local match, not the last reading position, determines the
+landing viewport.
+
 ## Bookmarks
 
 `mdv/BookmarksManager.swift` manages bookmark state and delegates persistence to
@@ -242,20 +252,18 @@ the wiki manually with the sidebar refresh button or menu/toolbar action.
 ## Themes and Typography
 
 `mdv/ThemeManager.swift` defines `MDVTheme` values, the selectable font catalog,
-and app-level typography configuration. Themes control:
+and app-level typography configuration. Themes are color palettes. Before a
+theme is exposed for rendering, `ThemeManager` normalizes typography and article
+layout to the System reference so changing themes does not reflow the document.
+Themes control:
 
 - document background and text colors;
 - sidebar tint;
-- heading scale and rules;
-- paragraph spacing;
 - code highlighting palette;
-- article width and padding;
-- smart typography eligibility.
+- smart typography eligibility through the normalized System reference.
 
-`ContentView` treats each theme's `articleMaxWidth` as the normal-window
-minimum target. On wide displays the rendered article column expands
-responsively up to a larger technical-document cap so prose, display math, and
-inline math all receive the same wider layout measure.
+The rendered article width, padding, body font, heading weights, heading scale,
+and block spacing are stable across themes.
 
 Font selection is a persisted global override managed by `ThemeManager`. The
 toolbar font menu can either follow the active theme default or select a

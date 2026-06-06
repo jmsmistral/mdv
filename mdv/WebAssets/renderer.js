@@ -27,6 +27,9 @@
   let lastTopBlock = -1;
   let renderGeneration = 0;
   let mathTypesetQueue = Promise.resolve();
+  let renderInProgress = false;
+  let pendingFindScroll = false;
+  let lastRenderFindScrollNonce = null;
 
   md.renderer.rules.fence = (tokens, idx) => {
     const token = tokens[idx];
@@ -46,6 +49,9 @@
     const token = tokens[idx];
     const srcIndex = token.attrIndex('src');
     const rawSrc = srcIndex >= 0 ? token.attrs[srcIndex][1] : '';
+    const alt = token.content || '';
+    const titleIndex = token.attrIndex('title');
+    const title = titleIndex >= 0 ? token.attrs[titleIndex][1] : '';
     const resolved = resolveImageSource(rawSrc);
     if (resolved.blocked) {
       return `<span class="mdv-remote-blocked" data-src="${escapeAttribute(rawSrc)}">Remote image blocked</span>`;
@@ -53,13 +59,21 @@
     if (!resolved.src) {
       return `<span class="mdv-missing-image">Image unavailable</span>`;
     }
-    token.attrs[srcIndex][1] = resolved.src;
-    return self.renderToken(tokens, idx, options);
+    const titleAttr = title ? ` title="${escapeAttribute(title)}"` : '';
+    return `<img src="${escapeAttribute(resolved.src)}" alt="${escapeAttribute(alt)}"${titleAttr} decoding="async">`;
   };
 
   function render(payload) {
     const generation = ++renderGeneration;
+    renderInProgress = true;
     currentPayload = payload;
+    const renderFindQuery = typeof payload.findQuery === 'string' ? payload.findQuery : currentQuery;
+    const renderFindIndex = Number.isFinite(Number(payload.currentMatchIndex))
+      ? Number(payload.currentMatchIndex)
+      : currentMatchIndex;
+    const renderFindNonce = Number.isFinite(Number(payload.findScrollNonce))
+      ? Number(payload.findScrollNonce)
+      : null;
     applyTheme(payload.theme || {});
     article.classList.toggle('align-left', !payload.theme?.articleMaxWidth);
     clearMathState();
@@ -92,9 +106,21 @@
 
     renderMermaid();
     typesetMath(generation).then((completed) => {
-      if (!completed || generation !== renderGeneration) return;
+      if (generation !== renderGeneration) return;
+      if (!completed) {
+        renderInProgress = false;
+        return;
+      }
       observeBlocks();
-      if (currentQuery) applyFind(currentQuery, currentMatchIndex, false);
+      const deferredFindScroll = pendingFindScroll;
+      const finalFindQuery = deferredFindScroll && currentQuery ? currentQuery : renderFindQuery;
+      const finalFindIndex = deferredFindScroll && currentQuery ? currentMatchIndex : renderFindIndex;
+      const shouldScrollFind = deferredFindScroll
+        || Boolean(finalFindQuery && renderFindNonce !== lastRenderFindScrollNonce);
+      pendingFindScroll = false;
+      renderInProgress = false;
+      lastRenderFindScrollNonce = renderFindNonce;
+      applyFind(finalFindQuery || '', finalFindIndex, shouldScrollFind);
       post('ready', {});
     });
   }
@@ -105,7 +131,8 @@
       let html = md.render(protectedBlock.text);
       html = DOMPurify.sanitize(html, {
         ADD_TAGS: ['mjx-container', 'svg', 'path', 'g', 'defs', 'use', 'rect', 'line', 'polyline', 'polygon', 'circle', 'ellipse'],
-        ADD_ATTR: ['target', 'viewBox', 'preserveAspectRatio', 'd', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'transform', 'href', 'xmlns']
+        ADD_ATTR: ['target', 'viewBox', 'preserveAspectRatio', 'd', 'x', 'y', 'x1', 'x2', 'y1', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'fill', 'stroke', 'stroke-width', 'transform', 'href', 'xmlns', 'decoding'],
+        ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel|data|mdv-file):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i
       });
       html = restoreMath(html, protectedBlock.math);
       return `<section class="mdv-block" id="block-${index}" data-block-index="${index}">${html}</section>`;
@@ -304,6 +331,9 @@
   }
 
   function applyFind(query, selectedIndex = 0, shouldScroll = true) {
+    if (shouldScroll && renderInProgress) {
+      pendingFindScroll = true;
+    }
     currentQuery = query || '';
     currentMatchIndex = selectedIndex || 0;
     clearFind();
@@ -341,7 +371,7 @@
     }
     currentMatches = matches;
     post('matches', {blocks: matches});
-    selectFindMatch(currentMatchIndex, shouldScroll);
+    selectFindMatch(currentMatchIndex, shouldScroll && !renderInProgress);
   }
 
   function clearFind() {

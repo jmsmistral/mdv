@@ -14,6 +14,7 @@ struct MarkdownWebView: NSViewRepresentable {
     let loadRemoteImages: Bool
     let findQuery: String
     let currentMatchIndex: Int
+    let findScrollNonce: Int
     let scrollTarget: Int?
     let fragmentTarget: String?
     let onTopBlockChanged: (Int) -> Void
@@ -159,7 +160,7 @@ struct MarkdownWebView: NSViewRepresentable {
 
         func applyFindIfNeeded() {
             guard loaded, let webView else { return }
-            let key = "\(parent.findQuery)\u{1f}\(parent.currentMatchIndex)"
+            let key = "\(parent.findQuery)\u{1f}\(parent.currentMatchIndex)\u{1f}\(parent.findScrollNonce)"
             guard key != lastFindKey else { return }
             lastFindKey = key
             guard let data = try? JSONEncoder().encode([
@@ -241,7 +242,10 @@ private extension MarkdownWebView {
             documentPath: documentPath ?? "",
             documentDir: documentDirectory ?? "",
             wikiRoot: wikiRoot ?? "",
-            loadRemoteImages: loadRemoteImages
+            loadRemoteImages: loadRemoteImages,
+            findQuery: findQuery,
+            currentMatchIndex: currentMatchIndex,
+            findScrollNonce: findScrollNonce
         )
     }
 
@@ -272,6 +276,9 @@ private struct MarkdownWebPayload: Encodable {
     let documentDir: String
     let wikiRoot: String
     let loadRemoteImages: Bool
+    let findQuery: String
+    let currentMatchIndex: Int
+    let findScrollNonce: Int
 }
 
 private struct MarkdownWebTheme: Encodable {

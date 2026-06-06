@@ -463,6 +463,32 @@ extension CodePalette {
 // MARK: - Catalog
 
 extension MDVTheme {
+    /// Themes are color palettes. Keep typography and article layout stable
+    /// across theme changes so switching palettes never reflows the document.
+    mutating func applySystemRenderingDefaults() {
+        let reference = Self.highContrast
+        bodyFontFamily = reference.bodyFontFamily
+        baseFontSize = reference.baseFontSize
+        paragraphLineSpacingEm = reference.paragraphLineSpacingEm
+        articleHorizontalPadding = reference.articleHorizontalPadding
+        articleMaxWidth = reference.articleMaxWidth
+        smartTypographyAllowed = reference.smartTypographyAllowed
+        h1SizeEm = reference.h1SizeEm
+        h2SizeEm = reference.h2SizeEm
+        h3SizeEm = reference.h3SizeEm
+        headingFontWeight = reference.headingFontWeight
+        strongFontWeight = reference.strongFontWeight
+        showH1Rule = reference.showH1Rule
+        showH2Rule = reference.showH2Rule
+        paragraphBottomSpacing = reference.paragraphBottomSpacing
+        h1TopSpacing = reference.h1TopSpacing
+        h1BottomSpacing = reference.h1BottomSpacing
+        h2TopSpacing = reference.h2TopSpacing
+        h2BottomSpacing = reference.h2BottomSpacing
+        h3TopSpacing = reference.h3TopSpacing
+        h3BottomSpacing = reference.h3BottomSpacing
+    }
+
     /// Approximation of GitHub's light/dark palette, hard-set to its light side.
     /// Acts as the sane default and the "I just want to read" choice.
     static let highContrast = MDVTheme(
@@ -883,11 +909,11 @@ final class ThemeManager: ObservableObject {
     }
 
     func isThemeDefaultFont(_ option: MDVFontOption) -> Bool {
-        option.family == Self.resolveTheme(id: selectedID).bodyFontFamily
+        option.family == Self.resolve(id: selectedID, fontID: MDVFontOption.themeDefaultID).bodyFontFamily
     }
 
     var themeDefaultFontName: String {
-        MDVFontOption.displayName(for: Self.resolveTheme(id: selectedID).bodyFontFamily)
+        MDVFontOption.displayName(for: Self.resolve(id: selectedID, fontID: MDVFontOption.themeDefaultID).bodyFontFamily)
     }
 
     var selectedFontName: String {
@@ -923,6 +949,7 @@ final class ThemeManager: ObservableObject {
 
     private static func resolve(id: String, fontID: String) -> MDVTheme {
         var theme = resolveTheme(id: id)
+        theme.applySystemRenderingDefaults()
         if fontID != MDVFontOption.themeDefaultID, let option = MDVFontOption.byID(fontID) {
             theme.bodyFontFamily = option.family
         }
