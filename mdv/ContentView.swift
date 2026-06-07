@@ -201,6 +201,14 @@ struct ContentView: View {
     // keep the HUD visible without flicker.
     @State private var zoomHUDVisible = false
     @State private var zoomHUDDismiss: DispatchWorkItem?
+    @State private var linkNotice: LinkNotice?
+    @State private var linkNoticeDismiss: DispatchWorkItem?
+
+    private struct LinkNotice: Identifiable, Equatable {
+        let id = UUID()
+        let title: String
+        let detail: String
+    }
 
     // Find
     @State private var isSearching = false
@@ -321,6 +329,16 @@ struct ContentView: View {
                 imagePreviewOverlay(preview)
                     .zIndex(10)
             }
+            if let notice = linkNotice {
+                VStack {
+                    linkNoticeView(notice)
+                        .padding(.top, 18)
+                    Spacer()
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(9)
+                .allowsHitTesting(false)
+            }
         }
         .toolbarBackground(.hidden, for: .windowToolbar)
         .toolbarColorScheme(themes.current.isDark ? .dark : .light, for: .windowToolbar)
@@ -357,6 +375,8 @@ struct ContentView: View {
         .onExitCommand {
             if imagePreview != nil {
                 imagePreview = nil
+            } else if linkNotice != nil {
+                linkNotice = nil
             } else if isSearching {
                 closeFind()
             }
@@ -1652,6 +1672,38 @@ struct ContentView: View {
             .allowsHitTesting(false)
     }
 
+    private func linkNoticeView(_ notice: LinkNotice) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.orange)
+                .padding(.top, 1)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(notice.title)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(themes.current.text)
+                Text(notice.detail)
+                    .font(.system(size: 12))
+                    .foregroundStyle(themes.current.secondaryText)
+                    .lineLimit(2)
+                    .truncationMode(.middle)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: 520, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(themes.current.secondaryBackground.opacity(0.96))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(themes.current.border, lineWidth: 0.5)
+        )
+        .shadow(color: .black.opacity(themes.current.isDark ? 0.35 : 0.14), radius: 12, y: 4)
+    }
+
     private func openImagePreview(image: NSImage, title: String, sourceURL: URL?) {
         if isSearching { closeFind() }
         imagePreview = ImagePreview(image: image, title: title, sourceURL: sourceURL)
@@ -1715,6 +1767,20 @@ struct ContentView: View {
         }
         zoomHUDDismiss = task
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: task)
+    }
+
+    private func showLinkNotice(title: String, detail: String) {
+        linkNoticeDismiss?.cancel()
+        withAnimation(.easeOut(duration: 0.18)) {
+            linkNotice = LinkNotice(title: title, detail: detail)
+        }
+        let task = DispatchWorkItem {
+            withAnimation(.easeOut(duration: 0.18)) {
+                linkNotice = nil
+            }
+        }
+        linkNoticeDismiss = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2, execute: task)
     }
 
     private var blocks: [String] { document.blocks }
@@ -2377,40 +2443,38 @@ struct ContentView: View {
             return .handled
         }
 
-        // Resolve into a fully-absolute file URL so downstream logic and
-        // any LaunchServices fallback see a well-formed URL. Relative
-        // links (`README.md`, `./code.md`, `images/foo.png`) get joined
-        // with the current document's parent directory using string-
-        // level path arithmetic — `URL(fileURLWithPath:relativeTo:)`
-        // makes a relative URL whose `.path` can return just the
-        // relative portion, which silently breaks `fileExists(atPath:)`
-        // and downstream consumers.
-        let resolved: URL = {
-            if let scheme = url.scheme, scheme != "file" {
-                return url
-            }
-            let rawPath: String
-            if url.scheme == "file" {
-                rawPath = url.path
-            } else {
-                rawPath = url.path
-            }
-            if rawPath.hasPrefix("/") {
-                return URL(fileURLWithPath: rawPath).standardizedFileURL
-            }
-            guard let base = currentDocumentDirectory else {
-                return URL(fileURLWithPath: rawPath).standardizedFileURL
-            }
-            let joined = (base.path as NSString).appendingPathComponent(rawPath)
-            let standardized = (joined as NSString).standardizingPath
-            return URL(fileURLWithPath: standardized)
-        }()
+        guard let resolved = resolveLocalLink(url) else {
+            return .systemAction
+        }
 
-        // Local markdown that exists? Load it inline.
-        if resolved.isFileURL,
-           isMarkdownFile(resolved),
-           FileManager.default.fileExists(atPath: resolved.path),
-           wiki.contains(path: resolved.path) {
+        // Local markdown should always be handled by mdv. If it is missing or
+        // points outside the active wiki, keep the user in context and show an
+        // in-app notice instead of handing the broken path to LaunchServices.
+        if isMarkdownFile(resolved) {
+            guard wiki.contains(path: resolved.path) else {
+                showBrokenMarkdownLink(
+                    clicked: url,
+                    resolved: resolved,
+                    reason: "That Markdown file is outside the current knowledge base."
+                )
+                return .handled
+            }
+            guard FileManager.default.fileExists(atPath: resolved.path) else {
+                showBrokenMarkdownLink(
+                    clicked: url,
+                    resolved: resolved,
+                    reason: "No Markdown file exists at that path."
+                )
+                return .handled
+            }
+            guard let doc = resolveWikiDocumentForLink(resolved) else {
+                showBrokenMarkdownLink(
+                    clicked: url,
+                    resolved: resolved,
+                    reason: "The file exists, but it is not in the current wiki index."
+                )
+                return .handled
+            }
             // The back/forward stacks are managed centrally by the
             // `.onChange(of: selectedEntry)` handler in `body`, so a
             // link click that ends up calling `loadFile` will be pushed
@@ -2421,13 +2485,13 @@ struct ContentView: View {
             // out as an immediate scroll because rawMarkdown won't
             // change.
             if let frag = fragment, !frag.isEmpty {
-                if selectedEntry?.path == resolved.path {
+                if selectedEntry?.path == doc.path {
                     scrollToFragment(frag)
                 } else {
                     pendingFragment = frag
                 }
             }
-            selectDocument(path: resolved.path)
+            selectDocument(path: doc.path)
             return .handled
         }
 
@@ -2443,6 +2507,49 @@ struct ContentView: View {
         return .systemAction
     }
 
+    private func resolveLocalLink(_ url: URL) -> URL? {
+        guard url.scheme == nil || url.scheme == "file" else { return nil }
+        let rawPath = (url.path.removingPercentEncoding ?? url.path)
+        guard !rawPath.isEmpty else { return nil }
+
+        if rawPath.hasPrefix("/") {
+            let absolute = URL(fileURLWithPath: rawPath).standardizedFileURL
+            if FileManager.default.fileExists(atPath: absolute.path) || wiki.contains(path: absolute.path) {
+                return absolute
+            }
+            if let root = wiki.rootURL {
+                return root
+                    .appendingPathComponent(String(rawPath.dropFirst()))
+                    .standardizedFileURL
+            }
+            return absolute
+        }
+
+        let base = currentDocumentDirectory ?? wiki.rootURL
+        guard let base else {
+            return URL(fileURLWithPath: rawPath).standardizedFileURL
+        }
+        let joined = (base.path as NSString).appendingPathComponent(rawPath)
+        return URL(fileURLWithPath: (joined as NSString).standardizingPath)
+            .standardizedFileURL
+    }
+
+    private func resolveWikiDocumentForLink(_ url: URL) -> WikiDocument? {
+        if let doc = wiki.document(path: url.path) { return doc }
+        guard wiki.refresh() else { return nil }
+        indexWikiDocuments()
+        return wiki.document(path: url.path)
+    }
+
+    private func showBrokenMarkdownLink(clicked: URL, resolved: URL, reason: String) {
+        let clickedText = clicked.relativeString.removingPercentEncoding ?? clicked.relativeString
+        let display = clickedText.isEmpty ? resolved.lastPathComponent : clickedText
+        showLinkNotice(
+            title: "Markdown page not found",
+            detail: "\(display) — \(reason)"
+        )
+    }
+
     private func handleWebLinkClick(_ url: URL) {
         _ = handleLinkClick(url)
 
@@ -2452,17 +2559,7 @@ struct ContentView: View {
         }
 
         guard !(url.scheme == nil && url.path.isEmpty && url.fragment != nil) else { return }
-
-        let rawPath = url.path
-        let resolved: URL
-        if rawPath.hasPrefix("/") {
-            resolved = URL(fileURLWithPath: rawPath).standardizedFileURL
-        } else if let base = currentDocumentDirectory {
-            let joined = (base.path as NSString).appendingPathComponent(rawPath)
-            resolved = URL(fileURLWithPath: (joined as NSString).standardizingPath)
-        } else {
-            resolved = URL(fileURLWithPath: rawPath).standardizedFileURL
-        }
+        guard let resolved = resolveLocalLink(url) else { return }
 
         if !isMarkdownFile(resolved),
            FileManager.default.fileExists(atPath: resolved.path) {

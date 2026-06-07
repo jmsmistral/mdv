@@ -192,6 +192,13 @@ creation. Swift can call back into JavaScript to scroll to a block for
 bookmarks, placeholders, search results, table-of-contents clicks, restored
 scroll positions, and same-document heading links.
 
+Markdown links are intercepted by the Swift shell. Relative Markdown links are
+resolved against the current document directory, while leading-slash Markdown
+links fall back to the active wiki root when they are not valid filesystem
+paths. Existing Markdown targets inside the active wiki open in mdv; missing or
+outside-wiki Markdown links show a transient in-app notice instead of leaving
+the app. Existing non-Markdown local files still open through macOS.
+
 ### Math
 
 Math is tokenized on the web side before Markdown parsing, then restored as

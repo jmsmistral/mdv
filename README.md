@@ -26,6 +26,8 @@ generated `.app` bundle for local development without installing into
   `Control-N` / `Control-P` to move through matches inside the opened file.
 - Render Markdown with tables, links, blockquotes, code blocks, images, and
   math notation.
+- Open relative Markdown links inside the current wiki directly in mdv, with an
+  in-app notice for missing local Markdown pages.
 - Render GitHub-compatible math with `$...$` or `\(...\)` inline delimiters,
   and `$$...$$` block delimiters or `math` fences for display formulas.
 - Expand the rendered article width on wide displays so technical content and
