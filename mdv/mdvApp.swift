@@ -10,8 +10,8 @@ struct mdvApp: App {
 
     /// User preference: SmartyPants-style typography on prose. Default on.
     /// Effective state is `userSmartTypography && themes.current.smartTypographyAllowed`
-    /// — themes whose aesthetic or audience argues against curling
-    /// punctuation (Phosphor, Standard Erin) ignore the preference.
+    /// — themes whose aesthetic argues against curling punctuation ignore the
+    /// preference.
     @AppStorage("mdv_smart_typography") private var userSmartTypography: Bool = true
 
     /// Persistent toggle for fetching remote (`http(s)`) images. Default
@@ -26,10 +26,9 @@ struct mdvApp: App {
     @AppStorage("mdv_sidebar_collapsed") private var sidebarCollapsed: Bool = false
 
     init() {
-        // Register the bundled Alegreya weights into the process-local font
+        // Register bundled reading fonts into the process-local font
         // space before any view hierarchy resolves a custom font name. Done
-        // once at App init so SwiftUI's Font.custom("Alegreya", ...) resolves
-        // for every window we open.
+        // once at App init so SwiftUI and WebKit can resolve custom font names.
         FontRegistration.registerBundledFonts()
     }
 

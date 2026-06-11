@@ -77,9 +77,6 @@ struct MDVTheme: Identifiable, Hashable {
     /// the audience override to `false`:
     /// - Phosphor: amber-on-black CRT homage. Smart quotes break the
     ///   typewriter / terminal vibe.
-    /// - Standard Erin Light/Dark: dyslexia-friendly themes. Curly
-    ///   quotes and em-dashes are extra glyph variants to disambiguate;
-    ///   we keep punctuation literal and unambiguous.
     var smartTypographyAllowed: Bool = true
 
     // MARK: Heading scale
@@ -93,16 +90,11 @@ struct MDVTheme: Identifiable, Hashable {
     var h3SizeEm: CGFloat = 1.15
 
     /// Weight applied to h1–h6. Default `.semibold` matches the GitHub-style
-    /// theme. Themes that bundle a heavy face whose Regular is
-    /// already visually weighty (OpenDyslexic, Dyslexie) drop this back to
-    /// `.regular` so headings differ from body by size + color + rule
-    /// instead of doubling-down on weight.
+    /// theme while avoiding the blocky feel of full bold headings in longer
+    /// reading sessions.
     var headingFontWeight: Font.Weight = .semibold
     /// Weight applied to in-paragraph `**strong**` runs. Default `.semibold`
-    /// matches the GitHub-style theme. Themes whose body face only ships a
-    /// Regular and a heavy weight (OpenDyslexic: 400 + 800) can use `.bold`
-    /// here to force the bold variant; themes whose semibold reads cleanly
-    /// on its own can leave the default.
+    /// matches the GitHub-style theme without overpowering nearby prose.
     var strongFontWeight: Font.Weight = .semibold
 
     /// H1 keeps a (per-theme-divider-color) rule for orientation. H2 rules
@@ -182,6 +174,14 @@ struct MDVFontOption: Identifiable, Hashable {
     let id: String
     let name: String
     let family: MDVFontFamily
+    let baseFontSizeAdjustment: CGFloat
+
+    init(id: String, name: String, family: MDVFontFamily, baseFontSizeAdjustment: CGFloat = 0) {
+        self.id = id
+        self.name = name
+        self.family = family
+        self.baseFontSizeAdjustment = baseFontSizeAdjustment
+    }
 
     static let themeDefaultID = "theme-default"
 
@@ -189,12 +189,13 @@ struct MDVFontOption: Identifiable, Hashable {
         [
             MDVFontOption(id: "system", name: "System", family: .system),
             MDVFontOption(id: "besley", name: "Besley", family: .custom("Besley")),
-            MDVFontOption(id: "alegreya", name: "Alegreya", family: .custom("Alegreya")),
             MDVFontOption(
-                id: "dyslexia",
-                name: FontRegistration.dyslexiaBodyFamily,
-                family: .custom(FontRegistration.dyslexiaBodyFamily)
+                id: "alegreya",
+                name: "Alegreya",
+                family: .custom("Alegreya"),
+                baseFontSizeAdjustment: 1
             ),
+            MDVFontOption(id: "et-book", name: "ET Book", family: .custom("ET Book")),
         ]
     }
 
@@ -385,11 +386,10 @@ extension CodePalette {
         diffRemoveBg: Color(rgba: 0x141414FF)
     )
 
-    /// Dyslexia Light — restrained palette tuned for the cream/dark-warm
-    /// reading themes. Token differentiation kept low-saturation: high-contrast
-    /// rainbow palettes pull the eye around the page, which works against the
-    /// "calm reading surface" the dyslexia themes optimize for.
-    static let dyslexiaLightPalette = CodePalette(
+    /// Standard Erin Light — restrained palette tuned for the cream/dark-warm
+    /// reading theme. Token differentiation stays low-saturation so code
+    /// blocks remain calm inside the prose-oriented palette.
+    static let standardErinLightPalette = CodePalette(
         background: nil,
         plain:        Color(rgba: 0x2C2A26FF),  // = body
         keyword:      Color(rgba: 0x6A4A87FF),  // muted plum
@@ -410,12 +410,11 @@ extension CodePalette {
         diffRemoveBg: Color(rgba: 0xF0DCD0FF)
     )
 
-    /// Dyslexia Dark — warm-amber-on-navy palette tuned to match the cream
-    /// body color. No greens, no reds — both are common confusion pairs;
-    /// the palette stays in a warm-cream / dusty-amber band with a single
-    /// muted-blue accent for functions so links/functions don't drift into
-    /// the body color.
-    static let dyslexiaDarkPalette = CodePalette(
+    /// Standard Erin Dark — warm-amber-on-navy palette tuned to match the cream
+    /// body color. The palette stays in a warm-cream / dusty-amber band with a
+    /// single muted-blue accent for functions so links/functions don't drift
+    /// into the body color.
+    static let standardErinDarkPalette = CodePalette(
         background: nil,
         plain:        Color(rgba: 0xE5DCC5FF),  // = body
         keyword:      Color(rgba: 0xC99A4AFF),  // muted amber (= accent)
@@ -729,26 +728,9 @@ extension MDVTheme {
         codePalette: .twilightPalette     // pastels: pink-cream keywords, soft mint strings, lilac attributes — matches the navy/mint/cream palette
     )
 
-    /// Light-mode theme whose core feature is the typeface: bundles
-    /// **OpenDyslexic** (FOSS, Abbie Gonzalez) and falls back to the user's
-    /// system-installed **Dyslexie** (Christian Boer) when present. Both
-    /// share the weighted-glyph-bottom design that anchors letters and
-    /// resists the perceived flipping of similar letterforms.
-    ///
-    /// Typography lives at the cross-theme defaults — same measure, leading,
-    /// heading scale, and rhythm as High Contrast or Phosphor. The
-    /// font is the entire point; everything else stays out of its way.
-    ///
-    /// **Two weight overrides are required for OpenDyslexic.** Its Regular is
-    /// already heavy by design (weighted glyph bottoms), and its only other
-    /// upright weight is OS/2 usWeightClass **800** (declared as ExtraBold).
-    /// The default `.semibold` heading weight resolves to that 800
-    /// ExtraBold — every heading then reads as a wall of bold. The theme
-    /// forces `headingFontWeight = .regular` so headings differ from body
-    /// only by size + color + rule, and `strongFontWeight = .bold` so
-    /// `**emphasis**` runs explicitly request the heavy variant for the
-    /// places where weight contrast actually matters.
-    /// See TYPOGRAPHY.md → Standard Erin for the rationale.
+    /// Light-mode Standard Erin palette: warm cream page, warm dark text, and a
+    /// restrained terracotta accent. Typography is normalized by
+    /// `applySystemRenderingDefaults()` so this behaves as a color palette.
     static let standardErinLight = MDVTheme(
         id: "standard-erin-light",
         name: "Standard Erin Light",
@@ -760,28 +742,18 @@ extension MDVTheme {
         tertiaryText: Color(rgba: 0x8B8576FF),
         heading: Color(rgba: 0x1A1814FF),
         link: Color(rgba: 0x1B4F8AFF),                // deep blue
-        strong: Color(rgba: 0x2C2A26FF),              // tier 1 (= body); OpenDyslexic-Bold is the visual lift
+        strong: Color(rgba: 0x2C2A26FF),
         border: Color(rgba: 0xE0D8BEFF),
         divider: Color(rgba: 0xE0D8BEFF),
         blockquoteBar: Color(rgba: 0xB0623EFF),       // terracotta accent
         sidebarTint: Color(rgba: 0xFBF7E8FF),
         sidebarTintOpacity: 0.55,
-        bodyFontFamily: .custom(FontRegistration.dyslexiaBodyFamily),
-        baseFontSize: 15,                             // one step under the 16pt default — OpenDyslexic's x-height is large enough that 15pt reads ≈16pt SF; pulls the page back from looking outsized
-        // Other typography knobs intentionally left at cross-theme defaults.
-        // The font is the theme.
-        smartTypographyAllowed: false,                // dyslexia-friendly: keep punctuation in unambiguous straight forms
-        headingFontWeight: .regular,                  // see doc-comment above — OpenDyslexic only ships 400 + 800
-        strongFontWeight: .bold,                      // explicit so **emphasis** picks up the 800 variant
         accent: Color(rgba: 0xB0623EFF),              // terracotta
-        codePalette: .dyslexiaLightPalette
+        codePalette: .standardErinLightPalette
     )
 
-    /// Dark variant of Standard Erin. Same family resolution + same weight
-    /// overrides as the light variant; defaults-everywhere typography. Deep
-    /// navy bg (not pure black) with warm cream text (not pure white) —
-    /// matches the light variant's choice to stay out of pure-value
-    /// territory without inflating leading or measure.
+    /// Dark variant of Standard Erin: deep navy background with warm cream text.
+    /// Typography is normalized by `applySystemRenderingDefaults()`.
     static let standardErinDark = MDVTheme(
         id: "standard-erin-dark",
         name: "Standard Erin Dark",
@@ -799,13 +771,8 @@ extension MDVTheme {
         blockquoteBar: Color(rgba: 0xC99A4AFF),       // dusty amber accent
         sidebarTint: Color(rgba: 0x1B2233FF),
         sidebarTintOpacity: 0.32,
-        bodyFontFamily: .custom(FontRegistration.dyslexiaBodyFamily),
-        baseFontSize: 15,
-        smartTypographyAllowed: false,                // matches light variant — see TYPOGRAPHY.md
-        headingFontWeight: .regular,
-        strongFontWeight: .bold,
         accent: Color(rgba: 0xC99A4AFF),
-        codePalette: .dyslexiaDarkPalette
+        codePalette: .standardErinDarkPalette
     )
 
     static let all: [MDVTheme] = [
@@ -870,10 +837,14 @@ final class ThemeManager: ObservableObject {
     private var appearanceObservation: NSKeyValueObservation?
 
     init() {
+        let initialFontID = Self.validFontSelection(storedFontOverrideID)
+        if initialFontID != storedFontOverrideID {
+            storedFontOverrideID = initialFontID
+        }
         self.selectedID = storedID
-        self.selectedFontID = storedFontOverrideID
+        self.selectedFontID = initialFontID
         self.fontScale = Self.clampScale(storedFontScale)
-        self.current = Self.resolve(id: storedID, fontID: storedFontOverrideID)
+        self.current = Self.resolve(id: storedID, fontID: initialFontID)
         // KVO on effectiveAppearance: the OS posts when the user toggles
         // dark mode, when scheduled night-shift fires, or when the
         // appearance is forced on a per-window basis. We only re-resolve
@@ -903,9 +874,10 @@ final class ThemeManager: ObservableObject {
     }
 
     func setFontSelection(_ id: String) {
-        selectedFontID = id
-        storedFontOverrideID = id
-        current = Self.resolve(id: selectedID, fontID: id)
+        let validID = Self.validFontSelection(id)
+        selectedFontID = validID
+        storedFontOverrideID = validID
+        current = Self.resolve(id: selectedID, fontID: validID)
     }
 
     func isThemeDefaultFont(_ option: MDVFontOption) -> Bool {
@@ -941,6 +913,13 @@ final class ThemeManager: ObservableObject {
         min(max(s, fontScaleMin), fontScaleMax)
     }
 
+    private static func validFontSelection(_ id: String) -> String {
+        if id == MDVFontOption.themeDefaultID || MDVFontOption.byID(id) != nil {
+            return id
+        }
+        return MDVFontOption.themeDefaultID
+    }
+
     private func systemAppearanceChanged() {
         guard selectedID == Self.systemID else { return }
         let resolved = Self.resolve(id: Self.systemID, fontID: selectedFontID)
@@ -952,6 +931,7 @@ final class ThemeManager: ObservableObject {
         theme.applySystemRenderingDefaults()
         if fontID != MDVFontOption.themeDefaultID, let option = MDVFontOption.byID(fontID) {
             theme.bodyFontFamily = option.family
+            theme.baseFontSize += option.baseFontSizeAdjustment
         }
         return theme
     }

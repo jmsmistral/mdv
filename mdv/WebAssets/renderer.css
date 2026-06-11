@@ -50,21 +50,64 @@
 
 @font-face {
   font-family: "Alegreya";
+  src: url("../Alegreya-Italic.otf") format("opentype");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "Alegreya";
+  src: url("../Alegreya-Medium.otf") format("opentype");
+  font-weight: 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "Alegreya";
   src: url("../Alegreya-Bold.otf") format("opentype");
   font-weight: 700;
   font-style: normal;
 }
 
 @font-face {
-  font-family: "OpenDyslexic";
-  src: url("../OpenDyslexic-Regular.otf") format("opentype");
+  font-family: "Alegreya";
+  src: url("../Alegreya-BoldItalic.otf") format("opentype");
+  font-weight: 700;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "ET Book";
+  src:
+    url("../et-book-roman-line-figures.woff") format("woff"),
+    url("../et-book-roman-line-figures.ttf") format("truetype");
   font-weight: 400;
   font-style: normal;
 }
 
 @font-face {
-  font-family: "OpenDyslexic";
-  src: url("../OpenDyslexic-Bold.otf") format("opentype");
+  font-family: "ET Book";
+  src:
+    url("../et-book-display-italic-old-style-figures.woff") format("woff"),
+    url("../et-book-display-italic-old-style-figures.ttf") format("truetype");
+  font-weight: 400;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "ET Book";
+  src:
+    url("../et-book-semi-bold-old-style-figures.woff") format("woff"),
+    url("../et-book-semi-bold-old-style-figures.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "ET Book";
+  src:
+    url("../et-book-bold-line-figures.woff") format("woff"),
+    url("../et-book-bold-line-figures.ttf") format("truetype");
   font-weight: 700;
   font-style: normal;
 }
@@ -135,7 +178,7 @@ h6 {
   color: var(--mdv-heading);
   line-height: 1.2;
   margin: 24px 0 16px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 h1 { font-size: 2em; }

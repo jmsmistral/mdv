@@ -41,6 +41,7 @@ generated `.app` bundle for local development without installing into
 - Watch the current file for disk changes and reload it automatically.
 - Support built-in color themes, persistent font overrides, zoom, table-of-contents
   navigation, and optional remote image loading.
+- Choose between System, Besley, Alegreya, and ET Book reading fonts.
 - Provide an optional command-line launcher script.
 - Open built-in help with `Command-?`; pressing `Command-Left Arrow` from help
   returns to the previously opened wiki.
@@ -204,6 +205,7 @@ The app uses:
 - Bundled MathJax 3 for math typesetting.
 - Bundled `markdown-it`, DOMPurify, Highlight.js, and Mermaid for Markdown,
   HTML sanitization, syntax highlighting, and diagrams.
+- Bundled Besley, Alegreya, and ET Book fonts for the article renderer.
 - SQLite3 and FTS5 for persistent search, bookmarks, and scroll positions.
 
 ## Documentation

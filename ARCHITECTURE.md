@@ -280,10 +280,13 @@ and block spacing are stable across themes.
 
 Font selection is a persisted global override managed by `ThemeManager`. The
 toolbar font menu can either follow the active theme default or select a
-specific bundled/system body font. Font scaling is also managed by
-`ThemeManager` and exposed through the View menu.
+specific bundled/system body font. The current selectable fonts are System,
+Besley, Alegreya, and ET Book. Alegreya applies a small base-size adjustment so
+its perceived size lines up with the other reading fonts. Font scaling is also
+managed by `ThemeManager` and exposed through the View menu.
 
-Bundled fonts are registered at app startup by `FontRegistration`.
+Bundled fonts are registered at app startup by `FontRegistration` and exposed to
+the web renderer through local `@font-face` rules.
 
 ## App Icon
 

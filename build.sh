@@ -27,7 +27,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN"                       "$APP/Contents/MacOS/mdv"
 cp mdv/Info.plist               "$APP/Contents/Info.plist"
 cp mdv/AppIcon.icns             "$APP/Contents/Resources/AppIcon.icns"
-cp mdv/Fonts/*.otf              "$APP/Contents/Resources/"
+find mdv/Fonts -maxdepth 1 -type f \( -name '*.otf' -o -name '*.ttf' -o -name '*.woff' -o -name '*.txt' \) -exec cp {} "$APP/Contents/Resources/" \;
 cp -R mdv/WebAssets             "$APP/Contents/Resources/WebAssets"
 
 # Bundle the CLI helper so the app can install /usr/local/bin/mdv pointing
