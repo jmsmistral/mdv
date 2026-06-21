@@ -421,6 +421,7 @@ struct ContentView: View {
             .frame(width: 0, height: 0)
         )
         .modifier(NotificationHandlers(
+            createMarkdownFile: createMarkdownFile,
             openFile: openFileDialog,
             openFileInNewWindow: openFileDialogInNewWindow,
             openURLInWindow: { url in openURLInCurrentWindow(url) },
@@ -656,15 +657,7 @@ struct ContentView: View {
 
     private var sidebar: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Wiki")
-                        .font(.system(size: 11, weight: .semibold))
-                        .textCase(.uppercase)
-                        .tracking(0.6)
-                        .foregroundStyle(themes.current.tertiaryText)
-                }
-                Spacer()
+            HStack(spacing: 4) {
                 if wiki.rootURL != nil {
                     Button(action: refreshWiki) {
                         Image(systemName: "arrow.clockwise")
@@ -676,6 +669,14 @@ struct ContentView: View {
                     .buttonStyle(.plain)
                     .help("Refresh wiki")
                 }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Wiki")
+                        .font(.system(size: 11, weight: .semibold))
+                        .textCase(.uppercase)
+                        .tracking(0.6)
+                        .foregroundStyle(themes.current.tertiaryText)
+                }
+                Spacer()
                 if !globalSearchVisible {
                     Button {
                         withAnimation(.easeOut(duration: 0.20)) {
@@ -697,8 +698,7 @@ struct ContentView: View {
                 }
             }
             .padding(.horizontal, 14)
-            .padding(.top, 14)
-            .padding(.bottom, 6)
+            .frame(height: 38, alignment: .center)
 
             if globalSearchVisible {
                 sidebarSearchField
@@ -1128,22 +1128,15 @@ struct ContentView: View {
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) {
-            Button(action: openFileDialog) {
+            Button(action: createMarkdownFile) {
                 toolbarIcon(systemName: "plus")
             }
             .buttonStyle(.plain)
-            .help("Open wiki folder (⌘O)")
+            .help("Add Markdown file (⌘N)")
+            .disabled(wiki.rootURL == nil || isViewingHelp)
         }
-        ToolbarItem(placement: .primaryAction) {
-            Button(action: refreshWiki) {
-                toolbarIcon(systemName: "arrow.clockwise")
-            }
-            .buttonStyle(.plain)
-            .help("Refresh wiki")
-            .disabled(wiki.rootURL == nil)
-        }
-        ToolbarItem(placement: .primaryAction) { findButton }
         ToolbarItem(placement: .primaryAction) { editButton }
+        ToolbarItem(placement: .primaryAction) { findButton }
         ToolbarItem(placement: .primaryAction) { themeMenu }
         ToolbarItem(placement: .primaryAction) { fontMenu }
         ToolbarItem(placement: .primaryAction) {
@@ -1360,9 +1353,12 @@ struct ContentView: View {
 
     private func openCurrentFileInEditor() {
         guard let entry = selectedEntry else { return }
+        openFileInEditor(URL(fileURLWithPath: entry.path))
+    }
+
+    private func openFileInEditor(_ fileURL: URL) {
         guard !editorAppPath.isEmpty else { pickEditor(); return }
         let appURL = URL(fileURLWithPath: editorAppPath)
-        let fileURL = URL(fileURLWithPath: entry.path)
         if launchEmacsEditor(appURL: appURL, fileURL: fileURL) {
             return
         }
@@ -2771,6 +2767,74 @@ struct ContentView: View {
 
     // MARK: - Actions
 
+    private func createMarkdownFile() {
+        guard let rootURL = wiki.rootURL, !isViewingHelp else {
+            NSSound.beep()
+            return
+        }
+
+        let panel = NSSavePanel()
+        panel.title = "New Markdown File"
+        panel.message = "Choose where to add the new page within the current wiki."
+        panel.prompt = "Create"
+        panel.allowedContentTypes = ["md", "markdown", "mdown", "mkd"].compactMap {
+            UTType(filenameExtension: $0)
+        }
+        panel.allowsOtherFileTypes = false
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        panel.nameFieldStringValue = "Untitled.md"
+        panel.directoryURL = selectedEntry.map {
+            URL(fileURLWithPath: $0.path).deletingLastPathComponent()
+        } ?? rootURL
+
+        guard panel.runModal() == .OK, var fileURL = panel.url else { return }
+        if fileURL.pathExtension.isEmpty {
+            fileURL.appendPathExtension("md")
+        }
+        fileURL = fileURL.standardizedFileURL
+
+        guard wiki.contains(path: fileURL.path) else {
+            showCreateMarkdownError(
+                title: "Choose a location inside the current wiki",
+                message: "The new Markdown file must be saved under:\n\(rootURL.path)"
+            )
+            DispatchQueue.main.async { createMarkdownFile() }
+            return
+        }
+
+        guard isMarkdownFile(fileURL) else {
+            showCreateMarkdownError(
+                title: "Use a Markdown filename",
+                message: "The filename must end in .md, .markdown, .mdown, or .mkd."
+            )
+            DispatchQueue.main.async { createMarkdownFile() }
+            return
+        }
+
+        do {
+            try Data().write(to: fileURL, options: .atomic)
+        } catch {
+            showCreateMarkdownError(
+                title: "Couldn't create the Markdown file",
+                message: error.localizedDescription
+            )
+            return
+        }
+
+        refreshWiki(selecting: fileURL.path)
+        openFileInEditor(fileURL)
+    }
+
+    private func showCreateMarkdownError(title: String, message: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
     private func openFileDialog() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
@@ -2851,7 +2915,10 @@ struct ContentView: View {
     }
 
     private func refreshWiki() {
-        let preferred = selectedEntry?.path
+        refreshWiki(selecting: selectedEntry?.path)
+    }
+
+    private func refreshWiki(selecting preferredPath: String?) {
         persistCurrentScrollPosition()
         guard wiki.refresh() else {
             if let root = wiki.rootURL?.path {
@@ -2869,7 +2936,7 @@ struct ContentView: View {
         forwardStack.removeAll()
         previousSelectedEntry = nil
         bookmarks.scope(to: wiki.rootURL)
-        selectPreferredWikiDocument(preferredPath: preferred)
+        selectPreferredWikiDocument(preferredPath: preferredPath)
         indexWikiDocuments()
         if !globalQuery.isEmpty { runGlobalSearch() }
     }
@@ -3650,6 +3717,7 @@ private final class CursorRectView: NSView {
 /// modifier chain lives inside `body(content:)` instead of dangling off
 /// the `HStack`.
 private struct NotificationHandlers: ViewModifier {
+    let createMarkdownFile: () -> Void
     let openFile: () -> Void
     let openFileInNewWindow: () -> Void
     let openURLInWindow: (URL) -> Void
@@ -3669,6 +3737,7 @@ private struct NotificationHandlers: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: .toggleSidebar)) { _ in toggleSidebar() }
+            .onReceive(NotificationCenter.default.publisher(for: .createMarkdownFile)) { _ in createMarkdownFile() }
             .onReceive(NotificationCenter.default.publisher(for: .openFile)) { _ in openFile() }
             .onReceive(NotificationCenter.default.publisher(for: .openFileInNewWindow)) { _ in openFileInNewWindow() }
             .onReceive(NotificationCenter.default.publisher(for: .openURLInWindow)) { notif in

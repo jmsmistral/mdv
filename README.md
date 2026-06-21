@@ -19,6 +19,9 @@ generated `.app` bundle for local development without installing into
 - Recursively discover `.md`, `.markdown`, `.mdown`, and `.mkd` files.
 - Restore the last opened wiki directory and selected document on launch.
 - Refresh the wiki manually when files are added, removed, or renamed.
+- Add a Markdown file to the active wiki with the toolbar `+` button or
+  `Command-N`; choose its name and folder in a native Save panel, then edit it
+  immediately in the configured editor, choosing one first when needed.
 - Search across Markdown file contents and filenames in the currently opened
   wiki using SQLite FTS5.
 - Navigate wiki search results with `Control-J` / `Control-K` and open the

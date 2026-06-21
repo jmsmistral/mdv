@@ -50,6 +50,11 @@ struct mdvApp: App {
                 }
             }
             CommandGroup(replacing: .newItem) {
+                Button("New Markdown File…") {
+                    NotificationCenter.default.post(name: .createMarkdownFile, object: nil)
+                }
+                .keyboardShortcut("n", modifiers: .command)
+                .disabled(wiki.rootURL == nil)
                 Button("Open Folder…") {
                     NotificationCenter.default.post(name: .openFile, object: nil)
                 }
@@ -194,6 +199,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension Notification.Name {
+    static let createMarkdownFile = Notification.Name("createMarkdownFile")
     static let openFile = Notification.Name("openFile")
     static let openFileInNewWindow = Notification.Name("openFileInNewWindow")
     static let openURLInWindow = Notification.Name("openURLInWindow")

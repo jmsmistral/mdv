@@ -70,6 +70,14 @@ md, markdown, mdown, mkd
 When a Markdown file is opened directly, `ContentView` opens that file's parent
 directory as the wiki root and selects the file.
 
+The toolbar `+` action and `Command-N` present an `NSSavePanel` rooted at the
+active document's directory (or the wiki root). The chosen destination must
+remain inside the active wiki and use a supported Markdown extension. After mdv
+creates the empty file, it refreshes the wiki index, selects the new document,
+and opens it in the configured external editor. If no editor has been selected,
+mdv presents its existing editor picker first. `Command-O` remains the separate
+action for changing the active wiki folder.
+
 ## Persistence
 
 `mdv/Database.swift` provides the single shared SQLite store at:
