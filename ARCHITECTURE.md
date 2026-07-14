@@ -78,6 +78,13 @@ and opens it in the configured external editor. If no editor has been selected,
 mdv presents its existing editor picker first. `Command-O` remains the separate
 action for changing the active wiki folder.
 
+The wiki sidebar can present `WikiManager.documents` in two forms. Flat mode
+uses the scanned list directly and shows each document's parent path. Tree mode
+derives an expandable hierarchy through `WikiTreeNode`; it includes directories
+that lead to scanned Markdown documents and preserves the same
+`WikiDocument`-based selection binding used by flat mode. The toolbar toggle's
+choice is stored in `UserDefaults`, while disclosure expansion is view-local.
+
 ## Persistence
 
 `mdv/Database.swift` provides the single shared SQLite store at:
@@ -384,6 +391,7 @@ Important persisted locations and keys:
 - Smart typography: `mdv_smart_typography`.
 - Remote images: `mdv_load_remote_images`.
 - Sidebar collapse state: `mdv_sidebar_collapsed`.
+- Sidebar document layout: `mdv_sidebar_display_mode` (`flat` or `tree`).
 - Bookmark pane layout: `mdv_bookmarks_height`,
   `mdv_bookmarks_expanded`.
 

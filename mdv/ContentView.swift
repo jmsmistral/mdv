@@ -12,6 +12,11 @@ struct NavSnapshot: Equatable {
     let topBlockIndex: Int
 }
 
+private enum SidebarDisplayMode: String {
+    case flat
+    case tree
+}
+
 struct ContentView: View {
     @EnvironmentObject var wiki: WikiManager
     @EnvironmentObject var bookmarks: BookmarksManager
@@ -51,6 +56,10 @@ struct ContentView: View {
     /// chevron button on the drag handle, or the matching expand chevron
     /// in the left edge gutter when collapsed.
     @AppStorage("mdv_sidebar_collapsed") private var sidebarCollapsed: Bool = false
+    /// Controls whether wiki documents use the original path-labelled flat
+    /// list or an expandable directory hierarchy. Stored independently from
+    /// collapse state so the chosen organization survives app relaunches.
+    @AppStorage("mdv_sidebar_display_mode") private var sidebarDisplayMode: SidebarDisplayMode = .flat
     /// Tracks hover on the collapsed-state edge gutter so the expand
     /// chevron only reveals when the mouse approaches the left edge.
     @State private var edgeGutterHovered = false
@@ -677,6 +686,18 @@ struct ContentView: View {
                         .foregroundStyle(themes.current.tertiaryText)
                 }
                 Spacer()
+                if wiki.rootURL != nil {
+                    Button(action: toggleSidebarDisplayMode) {
+                        Image(systemName: sidebarDisplayMode == .flat ? "list.bullet" : "list.bullet.indent")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(themes.current.tertiaryText)
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(sidebarDisplayMode == .flat ? "Show file tree" : "Show flat file list")
+                    .accessibilityLabel(sidebarDisplayMode == .flat ? "Show file tree" : "Show flat file list")
+                }
                 if !globalSearchVisible {
                     Button {
                         withAnimation(.easeOut(duration: 0.20)) {
@@ -731,18 +752,70 @@ struct ContentView: View {
 
     private var wikiList: some View {
         List(selection: $selectedEntry) {
-            ForEach(wiki.documents) { document in
-                sidebarRow(document)
-                    .tag(document)
-                    .contextMenu {
-                        Button("Reveal in Finder") {
-                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: document.path)])
+            if sidebarDisplayMode == .tree {
+                OutlineGroup(WikiTreeNode.build(from: wiki.documents), children: \.children) { node in
+                    sidebarTreeRow(node)
+                }
+            } else {
+                ForEach(wiki.documents) { document in
+                    sidebarRow(document)
+                        .tag(document)
+                        .contextMenu {
+                            revealInFinderButton(for: document)
                         }
-                    }
+                }
             }
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
+    }
+
+    private func toggleSidebarDisplayMode() {
+        sidebarDisplayMode = sidebarDisplayMode == .flat ? .tree : .flat
+    }
+
+    @ViewBuilder
+    private func sidebarTreeRow(_ node: WikiTreeNode) -> some View {
+        if let document = node.document {
+            HStack(spacing: 6) {
+                Image(systemName: "doc.text")
+                    .font(.system(size: 12))
+                    .foregroundStyle(themes.current.secondaryText)
+                    .frame(width: 14)
+                Text(document.filename)
+                    .font(.system(size: 13))
+                    .foregroundStyle(themes.current.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .padding(.vertical, 1)
+            .tag(document)
+            .help(document.relativePath)
+            .contextMenu {
+                revealInFinderButton(for: document)
+            }
+        } else {
+            HStack(spacing: 6) {
+                Image(systemName: "folder")
+                    .font(.system(size: 12))
+                    .foregroundStyle(themes.current.secondaryText)
+                    .frame(width: 14)
+                Text(node.name)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(themes.current.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .padding(.vertical, 1)
+            .help(node.relativePath)
+        }
+    }
+
+    @ViewBuilder
+    private func revealInFinderButton(for document: WikiDocument) -> some View {
+        Button("Reveal in Finder") {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: document.path)])
+        }
     }
 
     // MARK: - Sidebar search field

@@ -51,6 +51,8 @@ Every program eventually evolves bookmarks. We did not fight it.
 
 ## Sidebars
 
+- **Wiki** — use the list/tree button beside search to switch between the flat
+  document list and an expandable folder tree. Your choice survives restart.
 - **TOC** — h1/h2/h3 headings, click to jump. Toggle from the toolbar.
 - **History** — every file you have opened, ever, until you swipe one left and tap delete. Survives restart.
 

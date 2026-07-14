@@ -17,6 +17,8 @@ generated `.app` bundle for local development without installing into
 
 - Open one wiki directory at a time.
 - Recursively discover `.md`, `.markdown`, `.mdown`, and `.mkd` files.
+- Toggle the wiki sidebar between a flat, path-labelled document list and an
+  expandable directory tree; the chosen layout persists across app launches.
 - Restore the last opened wiki directory and selected document on launch.
 - Refresh the wiki manually when files are added, removed, or renamed.
 - Add a Markdown file to the active wiki with the toolbar `+` button or
