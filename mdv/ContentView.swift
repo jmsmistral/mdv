@@ -60,6 +60,10 @@ struct ContentView: View {
     /// list or an expandable directory hierarchy. Stored independently from
     /// collapse state so the chosen organization survives app relaunches.
     @AppStorage("mdv_sidebar_display_mode") private var sidebarDisplayMode: SidebarDisplayMode = .flat
+    /// Directory disclosure state for the explicit tree rows. Keeping this
+    /// view-local matches the previous OutlineGroup behavior while letting the
+    /// whole folder row toggle expansion instead of only its chevron.
+    @State private var expandedSidebarDirectories: Set<String> = []
     /// Tracks hover on the collapsed-state edge gutter so the expand
     /// chevron only reveals when the mouse approaches the left edge.
     @State private var edgeGutterHovered = false
@@ -86,6 +90,11 @@ struct ContentView: View {
     }
     @State private var tocSelectedBlock: Int? = nil
     @State private var tocScrollTrigger: Int? = nil
+    /// Pins the clicked TOC row while WebKit's smooth scroll emits intermediate
+    /// top-block updates. Without this, a paragraph block can immediately
+    /// replace the clicked heading and make the selection appear to flicker.
+    @State private var tocSelectionLock: Int? = nil
+    @State private var tocSelectionUnlockWork: DispatchWorkItem? = nil
     @State private var hoveredHeading: Int? = nil
     @State private var tocSearchQuery: String = ""
     @State private var tocSearchVisible: Bool = false
@@ -246,6 +255,7 @@ struct ContentView: View {
     @State private var findScrollNonce: Int = 0
     @State private var findFieldRequestFocus: Bool = false
     @StateObject private var keyMonitor = KeyMonitor()
+    @StateObject private var colorPanelEscapeMonitor = ColorPanelEscapeMonitor()
     @StateObject private var imagePreviewKeyMonitor = KeyMonitor()
     @State private var imagePreview: ImagePreview?
     @State private var attemptedRootRestore = false
@@ -309,6 +319,12 @@ struct ContentView: View {
         let blockIndex: Int
     }
 
+    private struct SidebarTreeItem: Identifiable {
+        let node: WikiTreeNode
+        let depth: Int
+        var id: String { node.id }
+    }
+
     struct ImagePreview {
         let image: NSImage
         let title: String
@@ -333,6 +349,38 @@ struct ContentView: View {
             if let m = monitor {
                 NSEvent.removeMonitor(m)
                 monitor = nil
+            }
+        }
+
+        deinit { uninstall() }
+    }
+
+    /// `ColorPicker` presents AppKit's shared floating color panel. SwiftUI's
+    /// `.onExitCommand` belongs to the main window, so Escape pressed while
+    /// that panel is key does not reliably reach the theme editor. A local
+    /// monitor closes only the visible color panel and consumes that Escape;
+    /// all other Escape events continue through the normal responder chain.
+    final class ColorPanelEscapeMonitor: ObservableObject {
+        private var monitor: Any?
+
+        func install() {
+            guard monitor == nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+                guard event.keyCode == 53, NSColorPanel.shared.isVisible else {
+                    return event
+                }
+                NSColorPanel.shared.orderOut(nil)
+                return nil
+            }
+        }
+
+        func uninstall() {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
+            if NSColorPanel.shared.isVisible {
+                NSColorPanel.shared.orderOut(nil)
             }
         }
 
@@ -507,6 +555,10 @@ struct ContentView: View {
         }
         .onChange(of: rawMarkdown) { _ in
             if isSearching { recomputeMatches() }
+            tocSelectionUnlockWork?.cancel()
+            tocSelectionUnlockWork = nil
+            tocSelectionLock = nil
+            tocSelectedBlock = nil
             // Drop any in-progress copy flash on doc swap — block indices
             // no longer refer to the same content.
             flashClearWork?.cancel()
@@ -784,8 +836,8 @@ struct ContentView: View {
     private var wikiList: some View {
         List(selection: $selectedEntry) {
             if sidebarDisplayMode == .tree {
-                OutlineGroup(WikiTreeNode.build(from: wiki.documents), children: \.children) { node in
-                    sidebarTreeRow(node)
+                ForEach(visibleSidebarTreeItems) { item in
+                    sidebarTreeRow(item)
                 }
             } else {
                 ForEach(wiki.documents) { document in
@@ -801,15 +853,40 @@ struct ContentView: View {
         .scrollContentBackground(.hidden)
     }
 
+    /// Flattens only the expanded portion of the derived wiki hierarchy. This
+    /// gives directory rows an explicit disclosure binding, so their chevron,
+    /// folder icon, name, and remaining row width can all perform the same
+    /// expand/collapse action.
+    private var visibleSidebarTreeItems: [SidebarTreeItem] {
+        var result: [SidebarTreeItem] = []
+
+        func append(_ nodes: [WikiTreeNode], depth: Int) {
+            for node in nodes {
+                result.append(SidebarTreeItem(node: node, depth: depth))
+                if node.document == nil,
+                   expandedSidebarDirectories.contains(node.id),
+                   let children = node.children {
+                    append(children, depth: depth + 1)
+                }
+            }
+        }
+
+        append(WikiTreeNode.build(from: wiki.documents), depth: 0)
+        return result
+    }
+
     private func toggleSidebarDisplayMode() {
         sidebarDisplayMode = sidebarDisplayMode == .flat ? .tree : .flat
     }
 
     @ViewBuilder
-    private func sidebarTreeRow(_ node: WikiTreeNode) -> some View {
+    private func sidebarTreeRow(_ item: SidebarTreeItem) -> some View {
+        let node = item.node
         if let document = node.document {
             let isSelected = selectedEntry?.path == document.path
             HStack(spacing: 6) {
+                Spacer()
+                    .frame(width: CGFloat(item.depth * 14 + 12))
                 Image(systemName: "doc.text")
                     .font(.system(size: 12))
                     .foregroundStyle(isSelected ? themes.current.selectedText : themes.current.secondaryText)
@@ -827,17 +904,37 @@ struct ContentView: View {
                 revealInFinderButton(for: document)
             }
         } else {
-            HStack(spacing: 6) {
-                Image(systemName: "folder")
-                    .font(.system(size: 12))
-                    .foregroundStyle(themes.current.secondaryText)
-                    .frame(width: 14)
-                Text(node.name)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(themes.current.text)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+            let isExpanded = expandedSidebarDirectories.contains(node.id)
+            Button {
+                withAnimation(.easeOut(duration: 0.16)) {
+                    if isExpanded {
+                        expandedSidebarDirectories.remove(node.id)
+                    } else {
+                        expandedSidebarDirectories.insert(node.id)
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Spacer()
+                        .frame(width: CGFloat(item.depth * 14))
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(themes.current.secondaryText)
+                        .frame(width: 10)
+                    Image(systemName: "folder")
+                        .font(.system(size: 12))
+                        .foregroundStyle(themes.current.secondaryText)
+                        .frame(width: 14)
+                    Text(node.name)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(themes.current.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .padding(.vertical, 1)
             .help(node.relativePath)
         }
@@ -1661,7 +1758,9 @@ struct ContentView: View {
                     fragmentTarget: nil,
                     onTopBlockChanged: { idx in
                         visibleBlocks = [idx]
-                        tocSelectedBlock = idx
+                        if tocSelectionLock == nil {
+                            tocSelectedBlock = tocHeadingBlock(forVisibleBlock: idx)
+                        }
                     },
                     onMatchesChanged: { blockIndexes in
                         let next = blockIndexes.map(SearchMatch.init(blockIndex:))
@@ -1949,6 +2048,8 @@ struct ContentView: View {
         .background(themes.current.secondaryBackground)
         .environment(\.colorScheme, themes.current.isDark ? .dark : .light)
         .tint(themes.current.accent)
+        .onAppear { colorPanelEscapeMonitor.install() }
+        .onDisappear { colorPanelEscapeMonitor.uninstall() }
         .alert(
             "Save changes to \(themeDraftDisplayName)?",
             isPresented: $themeUnsavedAlertVisible
@@ -2877,8 +2978,7 @@ struct ContentView: View {
             // Treat a TOC click like a same-doc fragment click: push a
             // snapshot of where we were so ⌘← can scroll back.
             pushSameDocSnapshot()
-            tocSelectedBlock = heading.blockIndex
-            tocScrollTrigger = heading.blockIndex
+            navigateFromTOC(to: heading.blockIndex)
         } label: {
             HStack(spacing: 0) {
                 Spacer().frame(width: leadingIndent)
@@ -2902,6 +3002,33 @@ struct ContentView: View {
         .onHover { inside in
             hoveredHeading = inside ? heading.blockIndex : nil
         }
+    }
+
+    /// Returns the heading that owns the visible block. WebKit reports every
+    /// Markdown block—not only headings—so comparing its raw index directly
+    /// with a TOC row leaves the inspector with no selection whenever a
+    /// paragraph is nearest the top edge.
+    private func tocHeadingBlock(forVisibleBlock blockIndex: Int) -> Int? {
+        tocHeadings.last(where: { $0.blockIndex <= blockIndex })?.blockIndex
+    }
+
+    private func navigateFromTOC(to blockIndex: Int) {
+        tocSelectionUnlockWork?.cancel()
+        tocSelectionLock = blockIndex
+        tocSelectedBlock = blockIndex
+        tocScrollTrigger = blockIndex
+
+        // `scrollIntoView(... behavior: "smooth")` emits several intermediate
+        // IntersectionObserver updates. Keep the clicked row pinned until that
+        // animation has settled; subsequent manual scrolling resumes ordinary
+        // nearest-heading tracking.
+        let work = DispatchWorkItem {
+            guard tocSelectionLock == blockIndex else { return }
+            tocSelectionLock = nil
+            tocSelectionUnlockWork = nil
+        }
+        tocSelectionUnlockWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 
     // MARK: - Find Bar

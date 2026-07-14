@@ -52,13 +52,14 @@ Every program eventually evolves bookmarks. We did not fight it.
 ## Sidebars
 
 - **Wiki** — use the list/tree button beside search to switch between the flat
-  document list and an expandable folder tree. Your choice survives restart.
+  document list and an expandable folder tree. Click a directory's chevron,
+  folder icon, or name to expand or collapse it. Your choice survives restart.
 - **TOC** — h1/h2/h3 headings, click to jump. Toggle from the toolbar.
 - **History** — every file you have opened, ever, until you swipe one left and tap delete. Survives restart.
 
 ## Themes
 
-A frustrated, untalented graphic designer (the author) could not resist letting two LLMs argue with him about typography. The result is several themes. Click the palette in the toolbar to open the theme editor: select a theme from the top section and edit its colors below with a live preview. **Selected text** controls the foreground on active wiki-file, table-of-contents, and bookmark rows. Press **Save** to persist changes; leaving a changed draft asks whether to save or discard it. **+** creates a theme from the standard defaults, the duplicate button clones the selected theme, and the trash button deletes custom themes after confirmation. Built-in themes can be reset, but not deleted.
+A frustrated, untalented graphic designer (the author) could not resist letting two LLMs argue with him about typography. The result is several themes. Click the palette in the toolbar to open the theme editor: select a theme from the top section and edit its colors below with a live preview. Press **Escape** to close an open color picker. **Selected text** controls the foreground on active wiki-file, table-of-contents, and bookmark rows. Press **Save** to persist changes; leaving a changed draft asks whether to save or discard it. **+** creates a theme from the standard defaults, the duplicate button clones the selected theme, and the trash button deletes custom themes after confirmation. Built-in themes can be reset, but not deleted.
 
 ## Editor integration
 

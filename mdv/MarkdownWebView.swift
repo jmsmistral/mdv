@@ -210,6 +210,12 @@ struct MarkdownWebView: NSViewRepresentable {
 
         func scrollIfNeeded() {
             guard loaded, let webView else { return }
+            if parent.scrollTarget == nil {
+                // The SwiftUI side uses a short-lived trigger. Clearing the
+                // coordinator cache with it allows the same heading/bookmark
+                // to be requested again after the user has scrolled away.
+                lastScrollTarget = nil
+            }
             if let target = parent.scrollTarget, target != lastScrollTarget {
                 lastScrollTarget = target
                 webView.evaluateJavaScript("""

@@ -18,7 +18,9 @@ generated `.app` bundle for local development without installing into
 - Open one wiki directory at a time.
 - Recursively discover `.md`, `.markdown`, `.mdown`, and `.mkd` files.
 - Toggle the wiki sidebar between a flat, path-labelled document list and an
-  expandable directory tree; the chosen layout persists across app launches.
+  expandable directory tree. Directory disclosure can be toggled from the
+  chevron, folder icon, or directory name; the chosen layout persists across
+  app launches.
 - Restore the last opened wiki directory and selected document on launch.
 - Refresh the wiki manually when files are added, removed, or renamed.
 - Add a Markdown file to the active wiki with the toolbar `+` button or
@@ -47,7 +49,8 @@ generated `.app` bundle for local development without installing into
 - Select, edit, create, clone, and delete custom color themes from a live-preview
   theme inspector. Theme edits are saved explicitly, with a save/discard prompt
   before leaving an edited draft; saved overrides and custom themes persist. The
-  palette also controls the foreground used on selected sidebar and inspector rows.
+  palette also controls the foreground used on selected sidebar and inspector
+  rows, and Escape closes an open color picker.
 - Support persistent font overrides, zoom, table-of-contents navigation, and
   optional remote image loading.
 - Choose between System, Besley, Alegreya, and ET Book reading fonts.

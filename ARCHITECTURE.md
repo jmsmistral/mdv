@@ -80,10 +80,13 @@ action for changing the active wiki folder.
 
 The wiki sidebar can present `WikiManager.documents` in two forms. Flat mode
 uses the scanned list directly and shows each document's parent path. Tree mode
-derives an expandable hierarchy through `WikiTreeNode`; it includes directories
-that lead to scanned Markdown documents and preserves the same
-`WikiDocument`-based selection binding used by flat mode. The toolbar toggle's
-choice is stored in `UserDefaults`, while disclosure expansion is view-local.
+derives a hierarchy through `WikiTreeNode`, then flattens its currently expanded
+portion into explicit list rows. It includes directories that lead to scanned
+Markdown documents and preserves the same `WikiDocument`-based selection
+binding used by flat mode. Explicit directory rows make the chevron, folder
+icon, name, and remaining row width a single disclosure target. The toolbar
+toggle's choice is stored in `UserDefaults`, while disclosure expansion is
+view-local.
 
 ## Persistence
 
@@ -207,6 +210,11 @@ creation. Swift can call back into JavaScript to scroll to a block for
 bookmarks, placeholders, search results, table-of-contents clicks, restored
 scroll positions, and same-document heading links.
 
+The table of contents maps each reported top block to its nearest preceding
+heading rather than requiring the viewport block itself to be a heading. During
+a TOC-initiated smooth scroll, `ContentView` temporarily pins the clicked row so
+intermediate observer callbacks cannot replace or clear its selection.
+
 Markdown links are intercepted by the Swift shell. Relative Markdown links are
 resolved against the current document directory, while leading-slash Markdown
 links fall back to the active wiki root when they are not valid filesystem
@@ -301,6 +309,9 @@ appearance, primary document colors, sidebar tint, and tint opacity.
 The `Selected text` control is applied to the active wiki file and search result,
 plus active table-of-contents, bookmark, and placeholder rows; each built-in
 palette supplies a contrast-aware default for its accent color.
+While the theme editor is visible, a local AppKit key monitor intercepts Escape
+only when the shared `NSColorPanel` is open. It closes that floating panel and
+otherwise leaves the app's normal Escape responder chain unchanged.
 
 `ContentView` owns an editor draft and its saved baseline. Draft mutations call
 `ThemeManager.previewTheme(_:)`, which updates `current` for live rendering but
