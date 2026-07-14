@@ -44,8 +44,12 @@ generated `.app` bundle for local development without installing into
 - Navigate bookmarks with `Command-1` through `Command-5`.
 - Track per-file scroll position and restore it when returning to a document.
 - Watch the current file for disk changes and reload it automatically.
-- Support built-in color themes, persistent font overrides, zoom, table-of-contents
-  navigation, and optional remote image loading.
+- Select, edit, create, clone, and delete custom color themes from a live-preview
+  theme inspector. Theme edits are saved explicitly, with a save/discard prompt
+  before leaving an edited draft; saved overrides and custom themes persist. The
+  palette also controls the foreground used on selected sidebar and inspector rows.
+- Support persistent font overrides, zoom, table-of-contents navigation, and
+  optional remote image loading.
 - Choose between System, Besley, Alegreya, and ET Book reading fonts.
 - Provide an optional command-line launcher script.
 - Open built-in help with `Command-?`; pressing `Command-Left Arrow` from help

@@ -201,8 +201,12 @@ a {
   text-underline-offset: 0.15em;
 }
 
+strong {
+  color: var(--mdv-strong);
+}
+
 blockquote {
-  border-left: 4px solid var(--mdv-divider);
+  border-left: 4px solid var(--mdv-blockquote-bar);
   color: var(--mdv-secondary);
   padding: 0.1px 0 0.1px 1em;
 }

@@ -278,8 +278,10 @@
     root.style.setProperty('--mdv-tertiary', theme.tertiaryText || '#888888');
     root.style.setProperty('--mdv-heading', theme.heading || '#000000');
     root.style.setProperty('--mdv-link', theme.link || '#1d6fe0');
+    root.style.setProperty('--mdv-strong', theme.strong || theme.text || '#111111');
     root.style.setProperty('--mdv-border', theme.border || '#dddddd');
     root.style.setProperty('--mdv-divider', theme.divider || '#dddddd');
+    root.style.setProperty('--mdv-blockquote-bar', theme.blockquoteBar || theme.divider || '#dddddd');
     root.style.setProperty('--mdv-code-bg', theme.secondaryBackground || '#f6f8fa');
     root.style.setProperty('--mdv-accent', theme.accent || '#1d6fe0');
     root.style.setProperty('--mdv-body-font', theme.bodyFontFamily || '-apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif');
@@ -289,6 +291,11 @@
     document.body.dataset.theme = theme.isDark ? 'dark' : 'light';
     document.getElementById('hl-light').disabled = !!theme.isDark;
     document.getElementById('hl-dark').disabled = !theme.isDark;
+  }
+
+  function updateTheme(theme) {
+    if (currentPayload) currentPayload.theme = theme;
+    applyTheme(theme || {});
   }
 
   function observeBlocks() {
@@ -477,6 +484,7 @@
 
   window.mdvRenderer = {
     render,
+    updateTheme,
     applyFind,
     selectFindMatch,
     scrollToBlock,

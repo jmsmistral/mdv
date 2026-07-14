@@ -279,16 +279,50 @@ the wiki manually with the sidebar refresh button or menu/toolbar action.
 
 ## Themes and Typography
 
-`mdv/ThemeManager.swift` defines `MDVTheme` values, the selectable font catalog,
-and app-level typography configuration. Themes are color palettes. Before a
-theme is exposed for rendering, `ThemeManager` normalizes typography and article
-layout to the System reference so changing themes does not reflow the document.
-Themes control:
+`mdv/ThemeManager.swift` defines `MDVTheme` values, the editable theme catalog,
+the selectable font catalog, and app-level typography configuration. Themes are
+color palettes. Before a theme is exposed for rendering, `ThemeManager`
+normalizes typography and article layout to the System reference so changing
+themes does not reflow the document. Themes control:
 
 - document background and text colors;
 - sidebar tint;
+- the selected-row foreground paired with the accent color in the wiki sidebar
+  and document inspector;
 - code highlighting palette;
 - smart typography eligibility through the normalized System reference.
+
+The palette toolbar button opens a temporary right-side theme editor instead of
+a popover. It takes visual precedence over the table-of-contents/bookmarks
+inspector, so only one right panel is displayed at a time; closing it restores
+the document inspector when that inspector was already enabled. The editor has
+a radio-style catalog and live controls for the theme name, light/dark
+appearance, primary document colors, sidebar tint, and tint opacity.
+The `Selected text` control is applied to the active wiki file and search result,
+plus active table-of-contents, bookmark, and placeholder rows; each built-in
+palette supplies a contrast-aware default for its accent color.
+
+`ContentView` owns an editor draft and its saved baseline. Draft mutations call
+`ThemeManager.previewTheme(_:)`, which updates `current` for live rendering but
+does not modify the catalog or `UserDefaults`. Save commits the full draft;
+switching themes, closing the editor, replacing it with the document inspector,
+or invoking another catalog action first presents Save, Discard, and Cancel
+choices when the draft is dirty.
+
+Built-in definitions remain the immutable catalog defaults. A saved edit writes
+a full palette override that can be reset from the UI. Creating a theme starts
+from the standard High Contrast defaults, while duplicating copies the selected
+theme (or the concrete theme currently resolved by System). Custom themes expose
+a confirmed delete action; the manager rejects deletion for built-ins and falls
+back to High Contrast after deleting the selected custom theme. Custom IDs use a
+UUID so selections remain stable. Overrides and custom definitions are encoded
+as RGBA-based JSON under `mdv_theme_definitions`; the active ID continues to use
+`mdv_theme_id`.
+
+`MarkdownWebView` separates document render identity from theme identity.
+Palette-only edits call `renderer.updateTheme(...)` to update CSS variables
+without reparsing Markdown or rerunning MathJax. Strong-text and blockquote-bar
+colors are included in that payload alongside the existing renderer colors.
 
 The rendered article width, padding, body font, heading weights, heading scale,
 and block spacing are stable across themes.
@@ -390,6 +424,8 @@ Important persisted locations and keys:
 - Last selected wiki document: `mdv_wiki_selected_path`.
 - Smart typography: `mdv_smart_typography`.
 - Remote images: `mdv_load_remote_images`.
+- Active theme: `mdv_theme_id`.
+- Custom themes and built-in overrides: `mdv_theme_definitions`.
 - Sidebar collapse state: `mdv_sidebar_collapsed`.
 - Sidebar document layout: `mdv_sidebar_display_mode` (`flat` or `tree`).
 - Bookmark pane layout: `mdv_bookmarks_height`,

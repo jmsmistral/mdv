@@ -21,29 +21,29 @@ extension Color {
 /// native. Each theme owns the full palette, no light/dark inheritance: the user
 /// picked it, that's the look.
 struct MDVTheme: Identifiable, Hashable {
-    let id: String
-    let name: String
+    var id: String
+    var name: String
     /// Hint for SwiftUI defaults (find bar, toolbar text inside the viewer overlay,
     /// etc.) so primary/secondary system colors land on the right side of the contrast
     /// curve for this theme's background.
-    let isDark: Bool
+    var isDark: Bool
 
-    let background: Color
-    let secondaryBackground: Color   // code blocks, table-stripes
-    let text: Color
-    let secondaryText: Color
-    let tertiaryText: Color
-    let heading: Color
-    let link: Color
-    let strong: Color                // bold
-    let border: Color
-    let divider: Color
-    let blockquoteBar: Color
+    var background: Color
+    var secondaryBackground: Color   // code blocks, table-stripes
+    var text: Color
+    var secondaryText: Color
+    var tertiaryText: Color
+    var heading: Color
+    var link: Color
+    var strong: Color                // bold
+    var border: Color
+    var divider: Color
+    var blockquoteBar: Color
 
     /// Subtle hue laid over the sidebar's vibrancy so the sidebar reflects the
     /// current theme without drowning out the system look. Kept at low opacity.
-    let sidebarTint: Color
-    let sidebarTintOpacity: Double
+    var sidebarTint: Color
+    var sidebarTintOpacity: Double
 
     // MARK: Typography
 
@@ -126,6 +126,10 @@ struct MDVTheme: Identifiable, Hashable {
     /// look native; theme authors can swap in something that doesn't clash
     /// with the palette (Sevilla → terracotta, Charcoal → muted GitHub blue).
     var accent: Color = .accentColor
+    /// Foreground used when a sidebar or inspector row is painted with `accent`.
+    /// Bright accents need dark text while deep accents need a light
+    /// foreground, so this is an independently editable palette slot.
+    var selectedText: Color = .white
 
     // MARK: Code highlighting
 
@@ -508,6 +512,7 @@ extension MDVTheme {
         sidebarTint: Color(rgba: 0xFFFFFFFF),
         sidebarTintOpacity: 0.0,
         accent: Color(rgba: 0x1D6FE0FF),              // = link — High Contrast leans into system-blue territory
+        selectedText: Color(rgba: 0xFFFFFFFF),
         codePalette: .githubLightDefault              // GitHub Light syntax: blue keywords, deep-blue strings, grey italic comments
     )
 
@@ -552,6 +557,7 @@ extension MDVTheme {
         h3TopSpacing: 18,
         h3BottomSpacing: 8,
         accent: Color(rgba: 0x2E7AEBFF),              // muted GitHub blue — calmer than system .accentColor for in-viewer affordances
+        selectedText: Color(rgba: 0xFFFFFFFF),
         codePalette: .charcoalPalette                 // GitHub Dark — vivid token semantics against the cool grey-blue chrome
     )
 
@@ -598,6 +604,7 @@ extension MDVTheme {
         // `.weight(.semibold)` against Besley's typographic-family table
         // (name ID 16 = "Besley") and picks SemiBold cleanly.
         accent: Color(rgba: 0xCB4B16FF),              // Solarized orange — matches blockquoteBar
+        selectedText: Color(rgba: 0xFFFFFFFF),
         codePalette: .solarizedLightPalette           // canonical Schoonover accents
     )
 
@@ -644,6 +651,7 @@ extension MDVTheme {
         h3TopSpacing: 22,
         h3BottomSpacing: 8,
         accent: Color(rgba: 0xB0623EFF),              // terracotta — the warm accent for in-viewer affordances (bookmark-hover stripe etc.)
+        selectedText: Color(rgba: 0xFFFFFFFF),
         codePalette: .sevillaPalette                  // earth-tones — calm, lower-saturation, function color borrows the link's azulejo blue
     )
 
@@ -679,6 +687,7 @@ extension MDVTheme {
         h2SizeEm: 1.28,
         h3SizeEm: 1.1,
         accent: Color(rgba: 0xB58900FF),              // Solarized yellow
+        selectedText: Color(rgba: 0x002B36FF),
         codePalette: .solarizedDarkPalette
     )
 
@@ -703,6 +712,7 @@ extension MDVTheme {
         sidebarTintOpacity: 0.30,
         smartTypographyAllowed: false,    // CRT terminals printed straight quotes — curling them breaks the era cue
         accent: Color(rgba: 0xFFA500FF),  // amber — leans into the CRT vibe
+        selectedText: Color(rgba: 0x000000FF),
         codePalette: .phosphorPalette     // monochrome amber, brightness-only differentiation. No green or red.
     )
 
@@ -725,6 +735,7 @@ extension MDVTheme {
         sidebarTint: Color(rgba: 0x0A0F14FF),
         sidebarTintOpacity: 0.32,
         accent: Color(rgba: 0xFFD580FF),  // cream — the warm side of the palette, matches the link
+        selectedText: Color(rgba: 0x0A0F14FF),
         codePalette: .twilightPalette     // pastels: pink-cream keywords, soft mint strings, lilac attributes — matches the navy/mint/cream palette
     )
 
@@ -749,6 +760,7 @@ extension MDVTheme {
         sidebarTint: Color(rgba: 0xFBF7E8FF),
         sidebarTintOpacity: 0.55,
         accent: Color(rgba: 0xB0623EFF),              // terracotta
+        selectedText: Color(rgba: 0xFFFFFFFF),
         codePalette: .standardErinLightPalette
     )
 
@@ -772,6 +784,7 @@ extension MDVTheme {
         sidebarTint: Color(rgba: 0x1B2233FF),
         sidebarTintOpacity: 0.32,
         accent: Color(rgba: 0xC99A4AFF),
+        selectedText: Color(rgba: 0x1B2233FF),
         codePalette: .standardErinDarkPalette
     )
 
@@ -796,14 +809,98 @@ extension MDVTheme {
 
 // MARK: - ThemeManager
 
-/// Owns the user's current theme choice. Backed by `@AppStorage` so the
-/// last-selected theme persists across launches without any explicit save.
-///
-/// `selectedID` is what the user picked, which may be the special
-/// `systemID` sentinel meaning "follow the macOS appearance"; `current`
-/// is always a concrete theme. When the user is on `systemID` we KVO
-/// `NSApp.effectiveAppearance` so a system Light↔Dark switch reflows the
-/// document immediately.
+/// Codable representation of a user-created theme or an override to a built-in
+/// theme. `Color` itself is not Codable, so palette values are stored as RGBA
+/// integers and rebuilt into concrete sRGB colors on launch.
+private struct StoredTheme: Codable {
+    let id: String
+    var name: String
+    var isDark: Bool
+    let isCustom: Bool
+    let baseThemeID: String?
+
+    var background: UInt32
+    var secondaryBackground: UInt32
+    var text: UInt32
+    var secondaryText: UInt32
+    var tertiaryText: UInt32
+    var heading: UInt32
+    var link: UInt32
+    var strong: UInt32
+    var border: UInt32
+    var divider: UInt32
+    var blockquoteBar: UInt32
+    var sidebarTint: UInt32
+    var sidebarTintOpacity: Double
+    var accent: UInt32
+    /// Optional so theme records saved before this field existed still decode.
+    var selectedText: UInt32?
+
+    init(theme: MDVTheme, isCustom: Bool, baseThemeID: String?) {
+        id = theme.id
+        name = theme.name
+        self.isDark = theme.isDark
+        self.isCustom = isCustom
+        self.baseThemeID = baseThemeID
+        background = theme.background.rgbaValue
+        secondaryBackground = theme.secondaryBackground.rgbaValue
+        text = theme.text.rgbaValue
+        secondaryText = theme.secondaryText.rgbaValue
+        tertiaryText = theme.tertiaryText.rgbaValue
+        heading = theme.heading.rgbaValue
+        link = theme.link.rgbaValue
+        strong = theme.strong.rgbaValue
+        border = theme.border.rgbaValue
+        divider = theme.divider.rgbaValue
+        blockquoteBar = theme.blockquoteBar.rgbaValue
+        sidebarTint = theme.sidebarTint.rgbaValue
+        sidebarTintOpacity = theme.sidebarTintOpacity
+        accent = theme.accent.rgbaValue
+        selectedText = theme.selectedText.rgbaValue
+    }
+
+    func applying(to base: MDVTheme) -> MDVTheme {
+        var theme = base
+        theme.id = id
+        theme.name = name
+        theme.isDark = isDark
+        theme.background = Color(rgba: background)
+        theme.secondaryBackground = Color(rgba: secondaryBackground)
+        theme.text = Color(rgba: text)
+        theme.secondaryText = Color(rgba: secondaryText)
+        theme.tertiaryText = Color(rgba: tertiaryText)
+        theme.heading = Color(rgba: heading)
+        theme.link = Color(rgba: link)
+        theme.strong = Color(rgba: strong)
+        theme.border = Color(rgba: border)
+        theme.divider = Color(rgba: divider)
+        theme.blockquoteBar = Color(rgba: blockquoteBar)
+        theme.sidebarTint = Color(rgba: sidebarTint)
+        theme.sidebarTintOpacity = min(max(sidebarTintOpacity, 0), 1)
+        theme.accent = Color(rgba: accent)
+        if let selectedText {
+            theme.selectedText = Color(rgba: selectedText)
+        }
+        return theme
+    }
+}
+
+private extension Color {
+    var rgbaValue: UInt32 {
+        let color = NSColor(self).usingColorSpace(.sRGB) ?? .black
+        func byte(_ component: CGFloat) -> UInt32 {
+            UInt32((min(max(component, 0), 1) * 255).rounded())
+        }
+        return (byte(color.redComponent) << 24)
+            | (byte(color.greenComponent) << 16)
+            | (byte(color.blueComponent) << 8)
+            | byte(color.alphaComponent)
+    }
+}
+
+/// Owns the active theme, the editable theme catalog, and typography choices.
+/// The selected ID remains an `@AppStorage` preference; custom themes and
+/// built-in overrides are encoded as JSON in `UserDefaults`.
 final class ThemeManager: ObservableObject {
     /// Sentinel selection meaning "follow the system appearance". Resolves
     /// to High Contrast in light mode, Twilight in dark.
@@ -811,6 +908,8 @@ final class ThemeManager: ObservableObject {
 
     /// Display name for the synthetic System entry in the theme picker.
     static let systemDisplayName = "System"
+
+    private static let storedThemesKey = "mdv_theme_definitions"
 
     @AppStorage("mdv_theme_id") private var storedID: String = MDVTheme.default.id
     @AppStorage("mdv_font_scale") private var storedFontScale: Double = 1.0
@@ -820,7 +919,8 @@ final class ThemeManager: ObservableObject {
     /// checkmarks; use `current` for actual rendering.
     @Published private(set) var selectedID: String = MDVTheme.default.id
     @Published private(set) var selectedFontID: String = MDVFontOption.themeDefaultID
-    @Published var current: MDVTheme = .default
+    @Published private(set) var current: MDVTheme = .default
+    @Published private(set) var availableThemes: [MDVTheme] = MDVTheme.all
 
     /// Persistent zoom multiplier applied on top of the active theme's
     /// `baseFontSize`. 1.0 = theme default. Stepped via `zoomIn` /
@@ -835,16 +935,30 @@ final class ThemeManager: ObservableObject {
     static let fontScaleMax  = 2.50
 
     private var appearanceObservation: NSKeyValueObservation?
+    private var storedThemes: [StoredTheme] = []
+    /// Ephemeral editor value used for live preview. It is deliberately kept
+    /// out of `availableThemes` and UserDefaults until the user presses Save.
+    private var previewedTheme: MDVTheme?
 
     init() {
+        storedThemes = Self.loadStoredThemes()
+        availableThemes = Self.buildCatalog(from: storedThemes)
+
+        let initialThemeID: String
+        if storedID == Self.systemID || availableThemes.contains(where: { $0.id == storedID }) {
+            initialThemeID = storedID
+        } else {
+            initialThemeID = MDVTheme.default.id
+            storedID = initialThemeID
+        }
         let initialFontID = Self.validFontSelection(storedFontOverrideID)
         if initialFontID != storedFontOverrideID {
             storedFontOverrideID = initialFontID
         }
-        self.selectedID = storedID
+        self.selectedID = initialThemeID
         self.selectedFontID = initialFontID
         self.fontScale = Self.clampScale(storedFontScale)
-        self.current = Self.resolve(id: storedID, fontID: initialFontID)
+        self.current = resolve(id: initialThemeID, fontID: initialFontID)
         // KVO on effectiveAppearance: the OS posts when the user toggles
         // dark mode, when scheduled night-shift fires, or when the
         // appearance is forced on a per-window basis. We only re-resolve
@@ -868,24 +982,32 @@ final class ThemeManager: ObservableObject {
     }
 
     func setSelection(_ id: String) {
-        selectedID = id
-        storedID = id
-        current = Self.resolve(id: id, fontID: selectedFontID)
+        previewedTheme = nil
+        let validID = id == Self.systemID || availableThemes.contains(where: { $0.id == id })
+            ? id
+            : MDVTheme.default.id
+        selectedID = validID
+        storedID = validID
+        current = resolve(id: validID, fontID: selectedFontID)
     }
 
     func setFontSelection(_ id: String) {
         let validID = Self.validFontSelection(id)
         selectedFontID = validID
         storedFontOverrideID = validID
-        current = Self.resolve(id: selectedID, fontID: validID)
+        if let previewedTheme {
+            current = resolve(theme: previewedTheme, fontID: validID)
+        } else {
+            current = resolve(id: selectedID, fontID: validID)
+        }
     }
 
     func isThemeDefaultFont(_ option: MDVFontOption) -> Bool {
-        option.family == Self.resolve(id: selectedID, fontID: MDVFontOption.themeDefaultID).bodyFontFamily
+        option.family == resolve(id: selectedID, fontID: MDVFontOption.themeDefaultID).bodyFontFamily
     }
 
     var themeDefaultFontName: String {
-        MDVFontOption.displayName(for: Self.resolve(id: selectedID, fontID: MDVFontOption.themeDefaultID).bodyFontFamily)
+        MDVFontOption.displayName(for: resolve(id: selectedID, fontID: MDVFontOption.themeDefaultID).bodyFontFamily)
     }
 
     var selectedFontName: String {
@@ -893,6 +1015,131 @@ final class ThemeManager: ObservableObject {
             return "Theme Default"
         }
         return MDVFontOption.byID(selectedFontID)?.name ?? themeDefaultFontName
+    }
+
+    /// The concrete catalog entry being edited. System is synthetic and has no
+    /// editable entry of its own because it can resolve to either light or dark.
+    var selectedTheme: MDVTheme? {
+        guard selectedID != Self.systemID else { return nil }
+        return availableThemes.first { $0.id == selectedID }
+    }
+
+    var systemResolvedTheme: MDVTheme {
+        resolve(id: Self.systemID, fontID: MDVFontOption.themeDefaultID)
+    }
+
+    var selectedThemeIsCustom: Bool {
+        storedThemes.first(where: { $0.id == selectedID })?.isCustom == true
+    }
+
+    func isCustomTheme(_ id: String) -> Bool {
+        storedThemes.first(where: { $0.id == id })?.isCustom == true
+    }
+
+    func isBuiltInThemeModified(_ id: String) -> Bool {
+        storedThemes.contains { $0.id == id && !$0.isCustom }
+    }
+
+    var selectedBuiltInIsModified: Bool {
+        isBuiltInThemeModified(selectedID)
+    }
+
+    /// Shows an editor draft immediately without changing the saved catalog.
+    func previewTheme(_ theme: MDVTheme) {
+        guard selectedID != Self.systemID, theme.id == selectedID else { return }
+        previewedTheme = theme
+        current = resolve(theme: theme, fontID: selectedFontID)
+    }
+
+    /// Commits an editor draft to the catalog and UserDefaults.
+    func saveTheme(_ theme: MDVTheme) {
+        guard selectedID != Self.systemID, theme.id == selectedID else { return }
+        let isBuiltIn = MDVTheme.all.contains { $0.id == theme.id }
+        let existing = storedThemes.first { $0.id == theme.id }
+        let baseID = existing?.baseThemeID ?? (isBuiltIn ? theme.id : MDVTheme.default.id)
+        let stored = StoredTheme(
+            theme: theme,
+            isCustom: !isBuiltIn,
+            baseThemeID: baseID
+        )
+        if let storedIndex = storedThemes.firstIndex(where: { $0.id == theme.id }) {
+            storedThemes[storedIndex] = stored
+        } else {
+            storedThemes.append(stored)
+        }
+        previewedTheme = nil
+        persistAndRefreshCatalog()
+    }
+
+    /// Reverts the live preview to the last saved catalog value.
+    func discardThemePreview() {
+        previewedTheme = nil
+        current = resolve(id: selectedID, fontID: selectedFontID)
+    }
+
+    /// Creates a fresh theme from the app's standard light defaults and makes
+    /// it active so its name and colors can be edited immediately.
+    @discardableResult
+    func createTheme() -> String {
+        previewedTheme = nil
+        var theme = MDVTheme.default
+        theme.id = "custom-\(UUID().uuidString.lowercased())"
+        theme.name = uniqueName(startingWith: "New Theme")
+        storedThemes.append(StoredTheme(
+            theme: theme,
+            isCustom: true,
+            baseThemeID: MDVTheme.default.id
+        ))
+        persistAndRefreshCatalog()
+        setSelection(theme.id)
+        return theme.id
+    }
+
+    /// Duplicates the selected theme, including any unsaved-in-source built-in
+    /// overrides. When System is selected, the currently resolved light/dark
+    /// theme is used as the clone source.
+    @discardableResult
+    func cloneSelectedTheme() -> String {
+        previewedTheme = nil
+        let source = selectedTheme ?? current
+        var clone = source
+        clone.id = "custom-\(UUID().uuidString.lowercased())"
+        clone.name = uniqueName(startingWith: "\(source.name) Copy")
+
+        let sourceRecord = storedThemes.first { $0.id == source.id }
+        let baseID = sourceRecord?.baseThemeID
+            ?? (MDVTheme.all.contains(where: { $0.id == source.id }) ? source.id : MDVTheme.default.id)
+        storedThemes.append(StoredTheme(
+            theme: clone,
+            isCustom: true,
+            baseThemeID: baseID
+        ))
+        persistAndRefreshCatalog()
+        setSelection(clone.id)
+        return clone.id
+    }
+
+    /// Removes the saved override for a built-in theme. Custom themes do not
+    /// have a catalog default and therefore cannot be reset this way.
+    func resetSelectedBuiltInTheme() {
+        guard selectedBuiltInIsModified else { return }
+        previewedTheme = nil
+        storedThemes.removeAll { $0.id == selectedID && !$0.isCustom }
+        persistAndRefreshCatalog()
+    }
+
+    /// Deletes the selected custom theme and falls back to the default built-in
+    /// theme. Built-ins are protected by both this guard and the editor UI.
+    @discardableResult
+    func deleteSelectedCustomTheme() -> Bool {
+        guard selectedThemeIsCustom else { return false }
+        let deletedID = selectedID
+        previewedTheme = nil
+        storedThemes.removeAll { $0.id == deletedID && $0.isCustom }
+        selectedID = MDVTheme.default.id
+        storedID = selectedID
+        persistAndRefreshCatalog()
+        return true
     }
 
     func zoomIn()    { setFontScale(fontScale + Self.fontScaleStep) }
@@ -922,12 +1169,16 @@ final class ThemeManager: ObservableObject {
 
     private func systemAppearanceChanged() {
         guard selectedID == Self.systemID else { return }
-        let resolved = Self.resolve(id: Self.systemID, fontID: selectedFontID)
-        if resolved.id != current.id { current = resolved }
+        let resolved = resolve(id: Self.systemID, fontID: selectedFontID)
+        if resolved != current { current = resolved }
     }
 
-    private static func resolve(id: String, fontID: String) -> MDVTheme {
-        var theme = resolveTheme(id: id)
+    private func resolve(id: String, fontID: String) -> MDVTheme {
+        resolve(theme: resolveTheme(id: id), fontID: fontID)
+    }
+
+    private func resolve(theme source: MDVTheme, fontID: String) -> MDVTheme {
+        var theme = source
         theme.applySystemRenderingDefaults()
         if fontID != MDVFontOption.themeDefaultID, let option = MDVFontOption.byID(fontID) {
             theme.bodyFontFamily = option.family
@@ -936,16 +1187,66 @@ final class ThemeManager: ObservableObject {
         return theme
     }
 
-    private static func resolveTheme(id: String) -> MDVTheme {
-        if id == systemID {
-            return systemIsDark() ? .twilight : .highContrast
+    private func resolveTheme(id: String) -> MDVTheme {
+        let resolvedID: String
+        if id == Self.systemID {
+            resolvedID = Self.systemIsDark() ? MDVTheme.twilight.id : MDVTheme.highContrast.id
+        } else {
+            resolvedID = id
         }
-        return MDVTheme.byID(id)
+        return availableThemes.first(where: { $0.id == resolvedID }) ?? .default
     }
 
     private static func systemIsDark() -> Bool {
         // NSApplication.shared (not NSApp) — see init() comment.
         let match = NSApplication.shared.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
         return match == .darkAqua
+    }
+
+    private func uniqueName(startingWith base: String) -> String {
+        let existing = Set(availableThemes.map { $0.name.lowercased() })
+        guard existing.contains(base.lowercased()) else { return base }
+        var suffix = 2
+        while existing.contains("\(base) \(suffix)".lowercased()) {
+            suffix += 1
+        }
+        return "\(base) \(suffix)"
+    }
+
+    private func persistAndRefreshCatalog() {
+        if let data = try? JSONEncoder().encode(storedThemes) {
+            UserDefaults.standard.set(data, forKey: Self.storedThemesKey)
+        }
+        availableThemes = Self.buildCatalog(from: storedThemes)
+        current = resolve(id: selectedID, fontID: selectedFontID)
+    }
+
+    private static func loadStoredThemes() -> [StoredTheme] {
+        guard let data = UserDefaults.standard.data(forKey: storedThemesKey),
+              let decoded = try? JSONDecoder().decode([StoredTheme].self, from: data)
+        else { return [] }
+
+        let builtInIDs = Set(MDVTheme.all.map(\.id))
+        var seen: Set<String> = []
+        return decoded.filter { stored in
+            guard stored.id != systemID, seen.insert(stored.id).inserted else { return false }
+            return stored.isCustom ? !builtInIDs.contains(stored.id) : builtInIDs.contains(stored.id)
+        }
+    }
+
+    private static func buildCatalog(from storedThemes: [StoredTheme]) -> [MDVTheme] {
+        var overrides: [String: StoredTheme] = [:]
+        for stored in storedThemes where !stored.isCustom {
+            overrides[stored.id] = stored
+        }
+        let builtIns = MDVTheme.all.map { theme in
+            overrides[theme.id]?.applying(to: theme) ?? theme
+        }
+        let custom = storedThemes.compactMap { stored -> MDVTheme? in
+            guard stored.isCustom else { return nil }
+            let base = MDVTheme.byID(stored.baseThemeID ?? MDVTheme.default.id)
+            return stored.applying(to: base)
+        }
+        return builtIns + custom
     }
 }

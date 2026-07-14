@@ -66,6 +66,24 @@ struct ContentView: View {
 
     // TOC + Bookmarks (right inspector)
     @AppStorage("mdv_inspector_visible") private var inspectorVisible: Bool = false
+    /// Temporary theme editor. It takes visual precedence over the persisted
+    /// document inspector, which reappears when theme editing closes.
+    @State private var themeEditorVisible: Bool = false
+    @State private var themeDraft: MDVTheme?
+    @State private var themeDraftBaseline: MDVTheme?
+    @State private var pendingThemeAction: PendingThemeAction?
+    @State private var themeUnsavedAlertVisible = false
+    @State private var themeDeleteConfirmationVisible = false
+
+    private enum PendingThemeAction {
+        case select(String)
+        case closeEditor
+        case showDocumentInspector
+        case create
+        case clone
+        case resetBuiltIn
+        case requestDelete
+    }
     @State private var tocSelectedBlock: Int? = nil
     @State private var tocScrollTrigger: Int? = nil
     @State private var hoveredHeading: Int? = nil
@@ -73,6 +91,7 @@ struct ContentView: View {
     @State private var tocSearchVisible: Bool = false
     @FocusState private var tocSearchFocused: Bool
     private let inspectorWidth: CGFloat = 240
+    private let themeEditorWidth: CGFloat = 300
 
     // External editor (Edit button in toolbar)
     @AppStorage("mdv_editor_app_path") private var editorAppPath: String = ""
@@ -239,7 +258,6 @@ struct ContentView: View {
     @State private var hoveredHit: UUID? = nil
     @State private var globalSelectedHitIndex: Int? = nil
     @FocusState private var globalSearchFocused: Bool
-    @State private var themePickerVisible = false
     @State private var fontPickerVisible = false
 
     private struct HelpReturnSnapshot {
@@ -356,7 +374,7 @@ struct ContentView: View {
         .background(WindowAccessor { window in
             applyThemeToWindow(window)
         })
-        .onChange(of: themes.current.id) { _ in
+        .onChange(of: themes.current) { _, _ in
             for window in NSApp.windows { applyThemeToWindow(window) }
         }
         .onChange(of: selectedEntry) { _ in
@@ -386,6 +404,8 @@ struct ContentView: View {
                 imagePreview = nil
             } else if linkNotice != nil {
                 linkNotice = nil
+            } else if themeEditorVisible {
+                requestThemeAction(.closeEditor)
             } else if isSearching {
                 closeFind()
             }
@@ -411,13 +431,19 @@ struct ContentView: View {
             markdownView
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if inspectorVisible {
+            if themeEditorVisible {
+                Divider()
+                themeEditorPanel
+                    .frame(width: themeEditorWidth)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else if inspectorVisible {
                 Divider()
                 inspectorPanel
                     .frame(width: inspectorWidth)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
+        .animation(.easeOut(duration: 0.22), value: themeEditorVisible)
         .animation(.easeOut(duration: 0.22), value: inspectorVisible)
         .animation(.easeOut(duration: 0.22), value: sidebarCollapsed)
         .navigationTitle(selectedEntry?.filename ?? "mdv")
@@ -738,7 +764,12 @@ struct ContentView: View {
                 wikiList
             }
         }
-        .background(themes.current.secondaryBackground)
+        .background(
+            ZStack {
+                themes.current.secondaryBackground
+                themes.current.sidebarTint.opacity(themes.current.sidebarTintOpacity)
+            }
+        )
         .environment(\.colorScheme, themes.current.isDark ? .dark : .light)
         .tint(themes.current.accent)
     }
@@ -777,14 +808,15 @@ struct ContentView: View {
     @ViewBuilder
     private func sidebarTreeRow(_ node: WikiTreeNode) -> some View {
         if let document = node.document {
+            let isSelected = selectedEntry?.path == document.path
             HStack(spacing: 6) {
                 Image(systemName: "doc.text")
                     .font(.system(size: 12))
-                    .foregroundStyle(themes.current.secondaryText)
+                    .foregroundStyle(isSelected ? themes.current.selectedText : themes.current.secondaryText)
                     .frame(width: 14)
                 Text(document.filename)
                     .font(.system(size: 13))
-                    .foregroundStyle(themes.current.text)
+                    .foregroundStyle(isSelected ? themes.current.selectedText : themes.current.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
@@ -921,7 +953,7 @@ struct ContentView: View {
         let isHovered = hoveredHit == hit.id
         let isCurrent = selectedEntry?.path == hit.path
         let fill = isCurrent
-            ? Color.accentColor
+            ? themes.current.accent
             : (isSelected ? themes.current.accent.opacity(themes.current.isDark ? 0.22 : 0.14) : (isHovered ? Color.primary.opacity(0.06) : Color.clear))
 
         return Button {
@@ -932,23 +964,23 @@ struct ContentView: View {
                 HStack(spacing: 6) {
                     Image(systemName: "doc.text")
                         .font(.system(size: 11))
-                        .foregroundStyle(isCurrent ? Color.white : Color.secondary)
+                        .foregroundStyle(isCurrent ? themes.current.selectedText : Color.secondary)
                     Text(hit.filename)
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isCurrent ? Color.white : Color.primary)
+                        .foregroundStyle(isCurrent ? themes.current.selectedText : Color.primary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 0)
                 }
                 snippetView(hit.snippet, dim: isCurrent)
                     .font(.system(size: 11))
-                    .foregroundStyle(isCurrent ? Color.white.opacity(0.85) : Color.secondary)
+                    .foregroundStyle(isCurrent ? themes.current.selectedText.opacity(0.85) : Color.secondary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Group {
                     let displayPath = wiki.document(path: hit.path)?.relativePath ?? prettyPath(hit.path)
                     if isCurrent {
-                        Text(displayPath).foregroundStyle(Color.white.opacity(0.7))
+                        Text(displayPath).foregroundStyle(themes.current.selectedText.opacity(0.7))
                     } else {
                         Text(displayPath).foregroundStyle(.tertiary)
                     }
@@ -985,7 +1017,7 @@ struct ContentView: View {
         let flush: (inout Text, String, Bool) -> Void = { acc, str, hl in
             guard !str.isEmpty else { return }
             if hl {
-                acc = acc + Text(str).fontWeight(.semibold).foregroundColor(dim ? .white : .primary)
+                acc = acc + Text(str).fontWeight(.semibold).foregroundColor(dim ? themes.current.selectedText : .primary)
             } else {
                 acc = acc + Text(str)
             }
@@ -1139,20 +1171,21 @@ struct ContentView: View {
     }
 
     private func sidebarRow(_ document: WikiDocument) -> some View {
-        HStack(spacing: 8) {
+        let isSelected = selectedEntry?.path == document.path
+        return HStack(spacing: 8) {
             Image(systemName: "doc.text")
                 .font(.system(size: 13))
-                .foregroundStyle(themes.current.secondaryText)
+                .foregroundStyle(isSelected ? themes.current.selectedText : themes.current.secondaryText)
                 .frame(width: 16)
             VStack(alignment: .leading, spacing: 1) {
                 Text(document.filename)
                     .font(.system(size: 13))
-                    .foregroundStyle(themes.current.text)
+                    .foregroundStyle(isSelected ? themes.current.selectedText : themes.current.text)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(document.relativeParentPath.isEmpty ? "Root" : document.relativeParentPath)
                     .font(.system(size: 11))
-                    .foregroundStyle(themes.current.secondaryText)
+                    .foregroundStyle(isSelected ? themes.current.selectedText.opacity(0.82) : themes.current.secondaryText)
                     .lineLimit(1)
                     .truncationMode(.head)
             }
@@ -1224,10 +1257,17 @@ struct ContentView: View {
         }
         ToolbarItem(placement: .primaryAction) {
             Button {
-                inspectorVisible.toggle()
-                if inspectorVisible { bookmarks.refreshFileExistence() }
+                if themeEditorVisible {
+                    requestThemeAction(.showDocumentInspector)
+                } else {
+                    inspectorVisible.toggle()
+                    if inspectorVisible { bookmarks.refreshFileExistence() }
+                }
             } label: {
-                toolbarIcon(systemName: "sidebar.right", isActive: inspectorVisible)
+                toolbarIcon(
+                    systemName: "sidebar.right",
+                    isActive: inspectorVisible && !themeEditorVisible
+                )
             }
             .buttonStyle(.plain)
             .help("Toggle Inspector (⌥⌘0)")
@@ -1235,48 +1275,22 @@ struct ContentView: View {
         }
     }
 
-    /// Toolbar picker for switching the document theme. It is a regular toolbar
-    /// button that opens a popover instead of a SwiftUI Menu so it shares the
-    /// exact same hover chrome as the other toolbar icons.
+    /// Opens the temporary theme editor in the right-side panel. The regular
+    /// document inspector is retained underneath and returns when this closes.
     private var themeMenu: some View {
         Button {
-            themePickerVisible.toggle()
+            if themeEditorVisible {
+                requestThemeAction(.closeEditor)
+            } else {
+                fontPickerVisible = false
+                themeEditorVisible = true
+                beginThemeDraft()
+            }
         } label: {
-            toolbarIcon(systemName: "paintpalette", isActive: themePickerVisible)
+            toolbarIcon(systemName: "paintpalette", isActive: themeEditorVisible)
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $themePickerVisible, arrowEdge: .bottom) {
-            themePickerPopover
-        }
         .help(themeMenuHelpText)
-    }
-
-    private var themePickerPopover: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            pickerRow(
-                title: ThemeManager.systemDisplayName,
-                subtitle: themes.selectedID == ThemeManager.systemID ? themes.current.name : nil,
-                isSelected: themes.selectedID == ThemeManager.systemID
-            ) {
-                themes.setSelection(ThemeManager.systemID)
-                themePickerVisible = false
-            }
-
-            Divider().padding(.vertical, 2)
-
-            ForEach(MDVTheme.all) { theme in
-                pickerRow(
-                    title: theme.name,
-                    subtitle: nil,
-                    isSelected: themes.selectedID == theme.id
-                ) {
-                    themes.set(theme)
-                    themePickerVisible = false
-                }
-            }
-        }
-        .padding(8)
-        .frame(width: 240)
     }
 
     private var themeMenuHelpText: String {
@@ -1916,6 +1930,481 @@ struct ContentView: View {
         }
     }
 
+    // MARK: - Theme editor inspector
+
+    private var themeEditorPanel: some View {
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                themeCatalogPane
+                    .frame(height: min(300, max(170, geometry.size.height * 0.42)))
+
+                Rectangle()
+                    .fill(themes.current.divider)
+                    .frame(height: 1)
+
+                themeDetailsPane
+                    .frame(maxHeight: .infinity)
+            }
+        }
+        .background(themes.current.secondaryBackground)
+        .environment(\.colorScheme, themes.current.isDark ? .dark : .light)
+        .tint(themes.current.accent)
+        .alert(
+            "Save changes to \(themeDraftDisplayName)?",
+            isPresented: $themeUnsavedAlertVisible
+        ) {
+            Button("Save") {
+                resolvePendingThemeAction(savingChanges: true)
+            }
+            Button("Discard", role: .destructive) {
+                resolvePendingThemeAction(savingChanges: false)
+            }
+            Button("Cancel", role: .cancel) {
+                pendingThemeAction = nil
+            }
+        } message: {
+            Text("Your live preview has changes that have not been saved.")
+        }
+        .confirmationDialog(
+            "Delete \(themeDraftDisplayName)?",
+            isPresented: $themeDeleteConfirmationVisible,
+            titleVisibility: .visible
+        ) {
+            Button("Delete Theme", role: .destructive) {
+                deleteSelectedCustomTheme()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This permanently removes the custom theme. This action cannot be undone.")
+        }
+    }
+
+    private var themeCatalogPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text("Themes")
+                    .font(.system(size: 11, weight: .semibold))
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .foregroundStyle(themes.current.tertiaryText)
+                Spacer()
+                Button {
+                    requestThemeAction(.create)
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(themes.current.tertiaryText)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Create theme")
+                Button {
+                    requestThemeAction(.closeEditor)
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(themes.current.tertiaryText)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Close theme editor")
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 38)
+
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    themeSelectionRow(
+                        id: ThemeManager.systemID,
+                        name: ThemeManager.systemDisplayName,
+                        subtitle: themes.selectedID == ThemeManager.systemID
+                            ? themes.current.name
+                            : "Follows macOS",
+                        preview: themes.systemResolvedTheme
+                    )
+
+                    Divider().padding(.vertical, 3)
+
+                    ForEach(themes.availableThemes) { theme in
+                        let rowTheme = theme.id == themes.selectedID
+                            ? (themeDraft ?? theme)
+                            : theme
+                        themeSelectionRow(
+                            id: theme.id,
+                            name: rowTheme.name.isEmpty ? "Untitled Theme" : rowTheme.name,
+                            subtitle: theme.id == themes.selectedID && hasUnsavedThemeChanges
+                                ? "Unsaved"
+                                : (themes.isCustomTheme(theme.id)
+                                    ? "Custom"
+                                    : (themes.isBuiltInThemeModified(theme.id) ? "Modified" : nil)),
+                            preview: rowTheme
+                        )
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 8)
+            }
+        }
+    }
+
+    private func themeSelectionRow(
+        id: String,
+        name: String,
+        subtitle: String?,
+        preview: MDVTheme
+    ) -> some View {
+        let isSelected = themes.selectedID == id
+        return Button {
+            guard id != themes.selectedID else { return }
+            requestThemeAction(.select(id))
+        } label: {
+            HStack(spacing: 8) {
+                ZStack {
+                    Circle()
+                        .stroke(themes.current.secondaryText, lineWidth: 1)
+                        .frame(width: 13, height: 13)
+                    if isSelected {
+                        Circle()
+                            .fill(themes.current.accent)
+                            .frame(width: 7, height: 7)
+                    }
+                }
+                .frame(width: 16)
+
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(preview.background)
+                    .frame(width: 24, height: 18)
+                    .overlay(alignment: .bottom) {
+                        Rectangle()
+                            .fill(preview.accent)
+                            .frame(height: 5)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .stroke(preview.border, lineWidth: 1)
+                    )
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name)
+                        .font(.system(size: 12, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(themes.current.text)
+                        .lineLimit(1)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.system(size: 10))
+                            .foregroundStyle(themes.current.tertiaryText)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, subtitle == nil ? 6 : 4)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(isSelected ? themes.current.accent.opacity(0.14) : Color.clear)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var themeDetailsPane: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text("Theme details")
+                    .font(.system(size: 11, weight: .semibold))
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .foregroundStyle(themes.current.tertiaryText)
+                Spacer()
+                if themes.selectedID != ThemeManager.systemID {
+                    Button("Save") {
+                        saveThemeDraft()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(
+                        hasUnsavedThemeChanges
+                            ? themes.current.accent
+                            : themes.current.tertiaryText
+                    )
+                    .disabled(!hasUnsavedThemeChanges)
+                    .help("Save theme changes")
+                }
+                if themes.selectedBuiltInIsModified {
+                    Button {
+                        requestThemeAction(.resetBuiltIn)
+                    } label: {
+                        Image(systemName: "arrow.counterclockwise")
+                            .font(.system(size: 10, weight: .semibold))
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(themes.current.tertiaryText)
+                    .help("Restore the built-in theme")
+                }
+                Button {
+                    requestThemeAction(.clone)
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(themes.current.tertiaryText)
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Duplicate theme")
+                if themes.selectedThemeIsCustom {
+                    Button {
+                        requestThemeAction(.requestDelete)
+                    } label: {
+                        Image(systemName: "trash")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color.red.opacity(0.85))
+                            .frame(width: 18, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Delete custom theme")
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 38)
+
+            if themes.selectedID == ThemeManager.systemID {
+                VStack(spacing: 10) {
+                    Spacer()
+                    Image(systemName: "circle.lefthalf.filled")
+                        .font(.system(size: 24, weight: .light))
+                        .foregroundStyle(themes.current.tertiaryText)
+                    Text("System follows the macOS appearance and resolves to \(themes.current.name). Select a concrete theme to edit it, or duplicate the resolved theme.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(themes.current.secondaryText)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Duplicate \(themes.current.name)") {
+                        requestThemeAction(.clone)
+                    }
+                    .buttonStyle(.bordered)
+                    Spacer()
+                }
+                .padding(18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                themeEditableDetails
+            }
+        }
+    }
+
+    private var themeEditableDetails: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Name")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(themes.current.tertiaryText)
+                    TextField("Theme name", text: selectedThemeNameBinding)
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 12))
+                }
+
+                Toggle("Dark appearance", isOn: selectedThemeIsDarkBinding)
+                    .font(.system(size: 12))
+                    .toggleStyle(.switch)
+
+                Divider().padding(.vertical, 2)
+
+                themeColorPicker("Background", keyPath: \.background)
+                themeColorPicker("Raised background", keyPath: \.secondaryBackground)
+                themeColorPicker("Text", keyPath: \.text)
+                themeColorPicker("Secondary text", keyPath: \.secondaryText)
+                themeColorPicker("Muted text", keyPath: \.tertiaryText)
+                themeColorPicker("Headings", keyPath: \.heading)
+                themeColorPicker("Links", keyPath: \.link)
+                themeColorPicker("Strong text", keyPath: \.strong)
+                themeColorPicker("Borders", keyPath: \.border)
+                themeColorPicker("Dividers", keyPath: \.divider)
+                themeColorPicker("Blockquote bar", keyPath: \.blockquoteBar)
+                themeColorPicker("Accent", keyPath: \.accent)
+                themeColorPicker("Selected text", keyPath: \.selectedText)
+                themeColorPicker("Sidebar tint", keyPath: \.sidebarTint)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Text("Sidebar tint opacity")
+                        Spacer()
+                        Text("\(Int((selectedSidebarTintOpacityBinding.wrappedValue * 100).rounded()))%")
+                            .foregroundStyle(themes.current.tertiaryText)
+                            .monospacedDigit()
+                    }
+                    .font(.system(size: 12))
+                    Slider(value: selectedSidebarTintOpacityBinding, in: 0...1)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 16)
+        }
+    }
+
+    private func themeColorPicker(
+        _ title: String,
+        keyPath: WritableKeyPath<MDVTheme, Color>
+    ) -> some View {
+        HStack(spacing: 12) {
+            ColorPicker(
+                title,
+                selection: selectedThemeColorBinding(keyPath),
+                supportsOpacity: false
+            )
+            .labelsHidden()
+            .fixedSize()
+            .frame(width: 46, alignment: .leading)
+
+            Text(title)
+                .font(.system(size: 12))
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var selectedThemeNameBinding: Binding<String> {
+        Binding(
+            get: { themeDraft?.name ?? "" },
+            set: { value in mutateThemeDraft { $0.name = value } }
+        )
+    }
+
+    private var selectedThemeIsDarkBinding: Binding<Bool> {
+        Binding(
+            get: { themeDraft?.isDark ?? themes.current.isDark },
+            set: { value in mutateThemeDraft { $0.isDark = value } }
+        )
+    }
+
+    private func selectedThemeColorBinding(
+        _ keyPath: WritableKeyPath<MDVTheme, Color>
+    ) -> Binding<Color> {
+        Binding(
+            get: {
+                (themeDraft ?? themes.current)[keyPath: keyPath]
+            },
+            set: { value in
+                mutateThemeDraft { $0[keyPath: keyPath] = value }
+            }
+        )
+    }
+
+    private var selectedSidebarTintOpacityBinding: Binding<Double> {
+        Binding(
+            get: { themeDraft?.sidebarTintOpacity ?? themes.current.sidebarTintOpacity },
+            set: { value in mutateThemeDraft { $0.sidebarTintOpacity = value } }
+        )
+    }
+
+    private var hasUnsavedThemeChanges: Bool {
+        themeDraft != themeDraftBaseline
+    }
+
+    private var themeDraftDisplayName: String {
+        let name = themeDraft?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "Untitled Theme" : "“\(name)”"
+    }
+
+    private func beginThemeDraft() {
+        let saved = themes.selectedTheme
+        themeDraftBaseline = saved
+        themeDraft = saved
+        themes.discardThemePreview()
+    }
+
+    private func mutateThemeDraft(_ update: (inout MDVTheme) -> Void) {
+        guard var draft = themeDraft else { return }
+        update(&draft)
+        themeDraft = draft
+        themes.previewTheme(draft)
+    }
+
+    private func saveThemeDraft() {
+        guard let draft = themeDraft, hasUnsavedThemeChanges else { return }
+        themes.saveTheme(draft)
+        let saved = themes.selectedTheme ?? draft
+        themeDraftBaseline = saved
+        themeDraft = saved
+    }
+
+    private func discardThemeDraft() {
+        themes.discardThemePreview()
+        themeDraft = themeDraftBaseline
+    }
+
+    private func requestThemeAction(_ action: PendingThemeAction) {
+        if hasUnsavedThemeChanges {
+            pendingThemeAction = action
+            themeUnsavedAlertVisible = true
+        } else {
+            performThemeAction(action)
+        }
+    }
+
+    private func resolvePendingThemeAction(savingChanges: Bool) {
+        let action = pendingThemeAction
+        pendingThemeAction = nil
+        if savingChanges {
+            saveThemeDraft()
+        } else {
+            discardThemeDraft()
+        }
+        if let action {
+            performThemeAction(action)
+        }
+    }
+
+    private func performThemeAction(_ action: PendingThemeAction) {
+        switch action {
+        case .select(let id):
+            themes.discardThemePreview()
+            themes.setSelection(id)
+            beginThemeDraft()
+        case .closeEditor:
+            themes.discardThemePreview()
+            themeDraft = nil
+            themeDraftBaseline = nil
+            themeEditorVisible = false
+        case .showDocumentInspector:
+            themes.discardThemePreview()
+            themeDraft = nil
+            themeDraftBaseline = nil
+            themeEditorVisible = false
+            inspectorVisible = true
+            bookmarks.refreshFileExistence()
+        case .create:
+            themes.discardThemePreview()
+            themes.createTheme()
+            beginThemeDraft()
+        case .clone:
+            themes.discardThemePreview()
+            themes.cloneSelectedTheme()
+            beginThemeDraft()
+        case .resetBuiltIn:
+            themes.discardThemePreview()
+            themes.resetSelectedBuiltInTheme()
+            beginThemeDraft()
+        case .requestDelete:
+            themeDeleteConfirmationVisible = true
+        }
+    }
+
+    private func deleteSelectedCustomTheme() {
+        themes.discardThemePreview()
+        guard themes.deleteSelectedCustomTheme() else { return }
+        beginThemeDraft()
+    }
+
     // MARK: - Right inspector (TOC + Bookmarks)
 
     private var inspectorPanel: some View {
@@ -2225,6 +2714,7 @@ struct ContentView: View {
     private func placeholderRow(_ p: PlaceholderAnchor) -> some View {
         let missing = !FileManager.default.fileExists(atPath: p.path)
         let isCurrent = placeholderIsCurrent
+        let theme = themes.current
         return Button {
             jumpToPlaceholder()
         } label: {
@@ -2233,21 +2723,21 @@ struct ContentView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(
                         missing ? Color.orange :
-                        (isCurrent ? Color.white : Color.accentColor)
+                        (isCurrent ? theme.selectedText : theme.accent)
                     )
                     .frame(width: 16)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(p.title)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(
-                            isCurrent ? Color.white :
+                            isCurrent ? theme.selectedText :
                             (missing ? Color.secondary : Color.primary)
                         )
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(URL(fileURLWithPath: p.path).lastPathComponent)
                         .font(.system(size: 10))
-                        .foregroundStyle(isCurrent ? Color.white.opacity(0.8) : .secondary)
+                        .foregroundStyle(isCurrent ? theme.selectedText.opacity(0.8) : .secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -2261,13 +2751,13 @@ struct ContentView: View {
             .background(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .fill(
-                        isCurrent ? Color.accentColor :
-                        (hoveredPlaceholder ? Color.primary.opacity(0.06) : Color.accentColor.opacity(0.08))
+                        isCurrent ? theme.accent :
+                        (hoveredPlaceholder ? Color.primary.opacity(0.06) : theme.accent.opacity(0.08))
                     )
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(isCurrent ? Color.clear : Color.accentColor.opacity(0.25), lineWidth: 0.5)
+                    .stroke(isCurrent ? Color.clear : theme.accent.opacity(0.25), lineWidth: 0.5)
             )
             .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
         }
@@ -2289,6 +2779,7 @@ struct ContentView: View {
         let dropHover = dropTargetBookmarkID == bookmark.id
         let isCurrent = currentBookmarkID == bookmark.id
         let filename = URL(fileURLWithPath: bookmark.path).lastPathComponent
+        let theme = themes.current
 
         return Button {
             loadBookmark(bookmark)
@@ -2298,21 +2789,21 @@ struct ContentView: View {
                     .font(.system(size: 11))
                     .foregroundStyle(
                         (missing || outsideWiki) ? Color.orange :
-                        (isCurrent ? Color.white : Color.accentColor.opacity(0.7))
+                        (isCurrent ? theme.selectedText : theme.accent.opacity(0.7))
                     )
                     .frame(width: 16)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(bookmark.title.isEmpty ? "(unnamed)" : bookmark.title)
                         .font(.system(size: 13))
                         .foregroundStyle(
-                            isCurrent ? Color.white :
+                            isCurrent ? theme.selectedText :
                             ((missing || outsideWiki) ? Color.secondary : Color.primary)
                         )
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Text(filename)
                         .font(.system(size: 10))
-                        .foregroundStyle(isCurrent ? Color.white.opacity(0.8) : .secondary)
+                        .foregroundStyle(isCurrent ? theme.selectedText.opacity(0.8) : .secondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
@@ -2328,15 +2819,15 @@ struct ContentView: View {
             .background(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
                     .fill(
-                        isCurrent ? Color.accentColor :
-                        (dropHover ? Color.accentColor.opacity(0.18) :
+                        isCurrent ? theme.accent :
+                        (dropHover ? theme.accent.opacity(0.18) :
                         (hovered ? Color.primary.opacity(0.06) : Color.clear))
                     )
             )
             .overlay(alignment: .top) {
                 if dropHover {
                     Rectangle()
-                        .fill(Color.accentColor)
+                        .fill(theme.accent)
                         .frame(height: 2)
                 }
             }
@@ -2350,19 +2841,20 @@ struct ContentView: View {
     }
 
     private func hotkeyBadge(_ n: Int, onAccent: Bool) -> some View {
-        HStack(spacing: 0) {
+        let theme = themes.current
+        return HStack(spacing: 0) {
             Text("⌘")
                 .font(.system(size: 9, weight: .bold, design: .rounded))
             Text("\(n)")
                 .font(.system(size: 10, weight: .bold, design: .rounded))
                 .monospacedDigit()
         }
-        .foregroundStyle(onAccent ? Color.accentColor : Color.white)
+        .foregroundStyle(onAccent ? theme.accent : theme.selectedText)
         .padding(.horizontal, 5)
         .padding(.vertical, 1)
         .background(
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .fill(onAccent ? Color.white : Color.accentColor.opacity(0.85))
+                .fill(onAccent ? theme.selectedText : theme.accent.opacity(0.85))
         )
     }
 
@@ -2372,7 +2864,7 @@ struct ContentView: View {
         let leadingIndent: CGFloat = CGFloat(heading.level - 1) * 14
         let theme = themes.current
         let foreground: Color = {
-            if isCurrent { return theme.background }
+            if isCurrent { return theme.selectedText }
             return heading.level == 1 ? theme.text : theme.secondaryText
         }()
         let rowBackground: Color = {
@@ -3141,7 +3633,11 @@ struct ContentView: View {
         if bookmarks.bookmarks.count == 1 {
             withAnimation(.easeOut(duration: 0.22)) {
                 bookmarksExpandedRaw = true
-                inspectorVisible = true
+                if themeEditorVisible {
+                    requestThemeAction(.showDocumentInspector)
+                } else {
+                    inspectorVisible = true
+                }
             }
         }
     }
@@ -3236,7 +3732,11 @@ struct ContentView: View {
         // Make sure the user actually sees the row that just appeared.
         withAnimation(.easeOut(duration: 0.22)) {
             bookmarksExpandedRaw = true
-            inspectorVisible = true
+            if themeEditorVisible {
+                requestThemeAction(.showDocumentInspector)
+            } else {
+                inspectorVisible = true
+            }
         }
     }
 

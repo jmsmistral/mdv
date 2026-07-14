@@ -59,6 +59,7 @@ struct MarkdownWebView: NSViewRepresentable {
         context.coordinator.parent = self
         context.coordinator.webView = webView
         context.coordinator.renderIfNeeded()
+        context.coordinator.applyThemeIfNeeded()
         context.coordinator.applyFindIfNeeded()
         context.coordinator.scrollIfNeeded()
     }
@@ -69,6 +70,7 @@ struct MarkdownWebView: NSViewRepresentable {
         private var loaded = false
         private var pendingRender = false
         private var lastRenderKey = ""
+        private var lastThemeKey = ""
         private var lastFindKey = ""
         private var lastScrollTarget: Int?
         private var lastFragmentTarget: String?
@@ -136,6 +138,7 @@ struct MarkdownWebView: NSViewRepresentable {
             guard force || pendingRender || renderKey != lastRenderKey else { return }
             pendingRender = false
             lastRenderKey = renderKey
+            lastThemeKey = parent.themeKey
             lastFindKey = ""
 
             guard let data = try? JSONEncoder().encode(parent.payload),
@@ -155,6 +158,28 @@ struct MarkdownWebView: NSViewRepresentable {
             })();
             """) { result, error in
                 self.logJavaScriptResult(result, error: error, context: "render")
+            }
+        }
+
+        func applyThemeIfNeeded() {
+            guard loaded, let webView else { return }
+            let key = parent.themeKey
+            guard key != lastThemeKey else { return }
+            lastThemeKey = key
+
+            guard let data = try? JSONEncoder().encode(parent.webTheme),
+                  let json = String(data: data, encoding: .utf8)
+            else { return }
+            webView.evaluateJavaScript("""
+            (() => {
+              if (!window.mdvRenderer) {
+                return {ok: false, error: "window.mdvRenderer is not available"};
+              }
+              window.mdvRenderer.updateTheme(\(json));
+              return {ok: true};
+            })();
+            """) { result, error in
+                self.logJavaScriptResult(result, error: error, context: "updateTheme")
             }
         }
 
@@ -233,11 +258,15 @@ struct MarkdownWebView: NSViewRepresentable {
 }
 
 private extension MarkdownWebView {
+    var webTheme: MarkdownWebTheme {
+        MarkdownWebTheme(theme: theme)
+    }
+
     var payload: MarkdownWebPayload {
         MarkdownWebPayload(
             markdown: markdown,
             blocks: blocks,
-            theme: .init(theme: theme),
+            theme: webTheme,
             fontScale: fontScale,
             documentPath: documentPath ?? "",
             documentDir: documentDirectory ?? "",
@@ -262,6 +291,29 @@ private extension MarkdownWebView {
             documentDirectory ?? "",
             wikiRoot ?? "",
             String(loadRemoteImages)
+        ]
+        return parts.joined(separator: "\u{1f}")
+    }
+
+    var themeKey: String {
+        let parts: [String] = [
+            theme.id,
+            String(theme.isDark),
+            theme.background.hexString,
+            theme.secondaryBackground.hexString,
+            theme.text.hexString,
+            theme.secondaryText.hexString,
+            theme.tertiaryText.hexString,
+            theme.heading.hexString,
+            theme.link.hexString,
+            theme.strong.hexString,
+            theme.border.hexString,
+            theme.divider.hexString,
+            theme.blockquoteBar.hexString,
+            theme.accent.hexString,
+            theme.bodyFontFamily.cssFontStack,
+            String(Double(theme.baseFontSize)),
+            String(fontScale),
         ]
         return parts.joined(separator: "\u{1f}")
     }
@@ -291,8 +343,10 @@ private struct MarkdownWebTheme: Encodable {
     let tertiaryText: String
     let heading: String
     let link: String
+    let strong: String
     let border: String
     let divider: String
+    let blockquoteBar: String
     let accent: String
     let baseFontSize: Double
     let articleHorizontalPadding: Double
@@ -309,8 +363,10 @@ private struct MarkdownWebTheme: Encodable {
         tertiaryText = theme.tertiaryText.hexString
         heading = theme.heading.hexString
         link = theme.link.hexString
+        strong = theme.strong.hexString
         border = theme.border.hexString
         divider = theme.divider.hexString
+        blockquoteBar = theme.blockquoteBar.hexString
         accent = theme.accent.hexString
         baseFontSize = Double(theme.baseFontSize)
         articleHorizontalPadding = Double(theme.articleHorizontalPadding)
