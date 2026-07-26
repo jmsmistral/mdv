@@ -19,18 +19,71 @@ const highlightSource = fs.readFileSync(
   path.join(root, "mdv/WebAssets/vendor/highlight.min.js"),
   "utf8"
 );
+const rendererCSS = fs.readFileSync(
+  path.join(root, "mdv/WebAssets/renderer.css"),
+  "utf8"
+);
 
 let typesetCalls = 0;
 const messages = [];
+let copyButtons = [];
+let nextTimerID = 1;
+const deferredTimers = new Map();
+
+function makeCopyButton(copyID) {
+  const classes = new Set(["mdv-copy-button"]);
+  const listeners = new Map();
+  const attributes = new Map();
+  return {
+    dataset: {mdvCopyId: copyID},
+    classList: {
+      add(...names) {
+        names.forEach((name) => classes.add(name));
+      },
+      remove(...names) {
+        names.forEach((name) => classes.delete(name));
+      },
+      contains(name) {
+        return classes.has(name);
+      },
+    },
+    setAttribute(name, value) {
+      attributes.set(name, value);
+    },
+    getAttribute(name) {
+      return attributes.get(name);
+    },
+    addEventListener(name, listener) {
+      listeners.set(name, listener);
+    },
+    dispatch(name) {
+      listeners.get(name)?.({
+        preventDefault() {},
+        stopPropagation() {},
+      });
+    },
+  };
+}
 
 const article = {
   classList: {toggle() {}},
-  innerHTML: "",
+  _innerHTML: "",
+  get innerHTML() {
+    return this._innerHTML;
+  },
+  set innerHTML(value) {
+    this._innerHTML = value;
+    copyButtons = Array.from(
+      value.matchAll(/data-mdv-copy-id="([^"]+)"/g),
+      (match) => makeCopyButton(match[1])
+    );
+  },
   querySelectorAll(selector) {
     // Returning a code element here intentionally catches the original
     // regression: the old redundant pass called highlightElement on the
     // module wrapper and threw before MathJax could run.
     if (selector === "pre code") return [{}];
+    if (selector === ".mdv-copy-button") return copyButtons;
     return [];
   },
 };
@@ -49,10 +102,19 @@ const document = {
 
 const context = {
   URL,
-  clearTimeout,
+  clearTimeout(timerID) {
+    if (!deferredTimers.delete(timerID)) clearTimeout(timerID);
+  },
   console,
   document,
-  setTimeout,
+  setTimeout(callback, delay) {
+    if (delay === 1400) {
+      const timerID = nextTimerID++;
+      deferredTimers.set(timerID, callback);
+      return timerID;
+    }
+    return setTimeout(callback, delay);
+  },
   IntersectionObserver: class {
     disconnect() {}
     observe() {}
@@ -102,6 +164,7 @@ context.mdvRenderer.render({
     "```text\n$not_math$\n$$\n\\text{also not math}\n$$\n```",
     "```python\nvalue = price * quantity\nprint(value)\n```",
     "~~~unknown-language\n$still_not_math$\n~~~",
+    "```math\nx^2 + y^2 = z^2\n```",
   ],
   markdown: "",
   theme: {
@@ -137,8 +200,8 @@ async function finish() {
   );
   assert.equal(
     (article.innerHTML.match(/class="math-display"/g) || []).length,
-    1,
-    "only document math—not fence contents—should become display math"
+    2,
+    "document math and an explicit math fence should become display math"
   );
   const renderedText = article.innerHTML.replace(/<[^>]+>/g, "");
   assert.match(renderedText, /\$not_math\$/);
@@ -150,8 +213,43 @@ async function finish() {
     /class="hljs-(?:built_in|title|variable|keyword)"/,
     "known-language code should retain syntax highlighting"
   );
+  assert.equal(copyButtons.length, 4, "every fenced block must expose a copy button");
+  assert.match(article.innerHTML, /class="mdv-copy-icon"/);
+  assert.match(article.innerHTML, /class="mdv-copy-check-icon"/);
 
-  console.log("✓ renderer handles display math with text, Python, and unknown fences");
+  copyButtons[0].dispatch("click");
+  const copyMessage = messages.find(({name}) => name === "copyText");
+  assert.equal(copyMessage?.name, "copyText");
+  assert.equal(
+    copyMessage?.body?.text,
+    "$not_math$\n$$\n\\text{also not math}\n$$\n",
+    "copy must use the original, unhighlighted fenced source"
+  );
+  assert.ok(
+    copyButtons[0].classList.contains("mdv-copied"),
+    "clicking copy must immediately show the success state"
+  );
+  assert.equal(copyButtons[0].getAttribute("aria-label"), "Copied");
+
+  const resetCopyState = Array.from(deferredTimers.values())[0];
+  assert.equal(typeof resetCopyState, "function");
+  resetCopyState();
+  assert.ok(
+    !copyButtons[0].classList.contains("mdv-copied"),
+    "the copied success state must be temporary"
+  );
+  assert.match(
+    rendererCSS,
+    /\.mdv-fenced-block:hover \.mdv-copy-button/,
+    "the copy control must be revealed on fenced-block hover"
+  );
+  assert.match(
+    rendererCSS,
+    /\.mdv-copy-button\.mdv-copied\s*\{[^}]*#3fb950/s,
+    "the copied state must use a subtle green cue"
+  );
+
+  console.log("✓ renderer handles mixed math/fences and hover-to-copy controls");
 }
 
 finish().catch((error) => {

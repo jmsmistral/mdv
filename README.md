@@ -33,6 +33,8 @@ generated `.app` bundle for local development without installing into
   `Control-N` / `Control-P` to move through matches inside the opened file.
 - Render Markdown with tables, links, blockquotes, code blocks, images, and
   math notation.
+- Copy any fenced block's original source from a GitHub-style control that
+  appears on hover and briefly changes to a green check after copying.
 - Open relative Markdown links inside the current wiki directly in mdv, with an
   in-app notice for missing local Markdown pages.
 - Render GitHub-compatible math with `$...$` or `\(...\)` inline delimiters,

@@ -114,6 +114,12 @@ struct MarkdownWebView: NSViewRepresentable {
                 if let src = body["src"] as? String, let url = URL(string: src) {
                     parent.onImageClicked(url, body["alt"] as? String ?? "")
                 }
+            case "copyText":
+                if let text = body["text"] as? String {
+                    let pasteboard = NSPasteboard.general
+                    pasteboard.clearContents()
+                    pasteboard.setString(text, forType: .string)
+                }
             case "renderError":
                 let message = body["message"] as? String ?? "unknown renderer error"
                 let source = body["source"] as? String ?? ""

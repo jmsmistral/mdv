@@ -263,6 +263,16 @@ bundle exposes its browser API through an ES-module-style `default` export;
 startup. Highlighting happens during markdown-it fence rendering only. Failures
 fall back to escaped code and cannot prevent the subsequent MathJax pass.
 
+Every fence renderer result is wrapped in an `.mdv-fenced-block` container with
+a top-right copy control that is revealed on hover or keyboard focus. The
+renderer keeps each fence's original `token.content` in memory rather than
+recovering text from highlighted or typeset HTML. Clicking the control sends a
+`copyText` message through the existing WebKit bridge;
+`MarkdownWebView.Coordinator` writes that source to `NSPasteboard` and the
+renderer temporarily replaces the copy glyph with a green success check. The
+same path applies to source, plaintext, unknown-language, math, and Mermaid
+fences.
+
 ### Images
 
 Markdown image URLs are resolved by `renderer.js` using the current document
@@ -410,7 +420,9 @@ make test
 This runs `scripts/test_renderer.js` in Node without third-party test packages.
 The smoke test loads the actual bundled Highlight.js and `renderer.js`, then
 asserts that mixed display math, plaintext/Python/unknown fences, and literal
-math-like fence content complete the MathJax stage successfully.
+math-like fence content complete the MathJax stage successfully. It also checks
+that every fence receives a hover copy control, copying returns the original
+unhighlighted source, and the copied state resets after its green success cue.
 
 Release build:
 

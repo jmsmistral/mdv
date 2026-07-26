@@ -13,7 +13,7 @@ history sidebar with the rest.
 - [code.md](code.md) — fenced code blocks for **every bundled
   tree-sitter grammar** (bash, c, go, javascript, python, ruby,
   rust, toml, yaml). Use this to verify the syntax highlighter and
-  the per-theme code palette.
+  the per-theme code palette, plus the hover-to-copy control.
 - [tables.md](tables.md) — alignment, long cells, narrow cells, the
   full GFM table corner cases
 - [images.md](images.md) — relative paths, absolute paths, missing
@@ -54,6 +54,9 @@ history sidebar with the rest.
    placeholder.
 7. **Math + code** — see [math-and-code.md](math-and-code.md). All three
    display formulas should typeset while every fenced block remains code.
+8. **Copy fenced blocks** — hover any fence in [code.md](code.md). A copy icon
+   should appear at its top-right; clicking it should copy the original source
+   and briefly replace the icon with a green check.
 
 ## Notes
 

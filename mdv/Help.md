@@ -40,6 +40,13 @@ Inline formulas keep their natural width inside paragraphs and list items.
 Display formulas keep their natural width too; wide ones scroll horizontally
 instead of being compressed.
 
+## Code blocks
+
+Move the pointer over any fenced block to reveal its copy button in the
+top-right corner. Clicking it copies the block's original contents to the
+clipboard; a brief green check confirms the copy. This also works for
+plaintext, math, Mermaid, and unknown-language fences.
+
 ## Bookmarks
 
 Every program eventually evolves bookmarks. We did not fight it.

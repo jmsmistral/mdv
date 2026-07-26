@@ -44,19 +44,24 @@
   let renderInProgress = false;
   let pendingFindScroll = false;
   let lastRenderFindScrollNonce = null;
+  let nextFencedBlockID = 0;
+  const fencedBlockContents = new Map();
+  const copyResetTimers = new WeakMap();
 
   md.renderer.rules.fence = (tokens, idx) => {
     const token = tokens[idx];
     const info = (token.info || '').trim().split(/\s+/)[0].toLowerCase();
+    let rendered;
     if (info === 'math' || info === 'tex' || info === 'latex') {
-      return mathHTML(token.content, true);
+      rendered = mathHTML(token.content, true);
+    } else if (info === 'mermaid') {
+      rendered = `<pre class="mermaid">${escapeHTML(token.content)}</pre>`;
+    } else {
+      const langClass = info ? ` class="language-${escapeAttribute(info)}"` : '';
+      const highlighted = md.options.highlight(token.content, info);
+      rendered = `<pre><code${langClass}>${highlighted}</code></pre>`;
     }
-    if (info === 'mermaid') {
-      return `<pre class="mermaid">${escapeHTML(token.content)}</pre>`;
-    }
-    const langClass = info ? ` class="language-${escapeAttribute(info)}"` : '';
-    const highlighted = md.options.highlight(token.content, info);
-    return `<pre><code${langClass}>${highlighted}</code></pre>`;
+    return fencedBlockHTML(rendered, token.content);
   };
 
   md.renderer.rules.image = (tokens, idx, options, env, self) => {
@@ -91,6 +96,8 @@
     applyTheme(payload.theme || {});
     article.classList.toggle('align-left', !payload.theme?.articleMaxWidth);
     clearMathState();
+    fencedBlockContents.clear();
+    nextFencedBlockID = 0;
     lastTopBlock = -1;
     article.innerHTML = renderBlocks(payload.blocks || splitBlocks(payload.markdown || ''));
 
@@ -114,6 +121,7 @@
       });
     });
 
+    attachFencedBlockCopyButtons();
     renderMermaid();
     typesetMath(generation).then((completed) => {
       if (generation !== renderGeneration) return;
@@ -147,6 +155,56 @@
       html = restoreMath(html, protectedBlock.math);
       return `<section class="mdv-block" id="block-${index}" data-block-index="${index}">${html}</section>`;
     }).join('\n');
+  }
+
+  function fencedBlockHTML(rendered, content) {
+    const copyID = String(nextFencedBlockID++);
+    fencedBlockContents.set(copyID, content);
+    return `
+      <div class="mdv-fenced-block">
+        <button
+          type="button"
+          class="mdv-copy-button"
+          data-mdv-copy-id="${copyID}"
+          aria-label="Copy fenced block"
+          title="Copy"
+        >
+          <svg class="mdv-copy-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <rect x="5.25" y="1.75" width="8.5" height="8.5" rx="1.5"></rect>
+            <path d="M10.75 10.25v2A1.75 1.75 0 0 1 9 14H3.75A1.75 1.75 0 0 1 2 12.25V7a1.75 1.75 0 0 1 1.75-1.75h1.5"></path>
+          </svg>
+          <svg class="mdv-copy-check-icon" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="m3 8.25 3.15 3.15L13 4.6"></path>
+          </svg>
+        </button>
+        ${rendered}
+      </div>
+    `;
+  }
+
+  function attachFencedBlockCopyButtons() {
+    article.querySelectorAll('.mdv-copy-button').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const content = fencedBlockContents.get(button.dataset.mdvCopyId);
+        if (typeof content !== 'string') return;
+
+        post('copyText', {text: content});
+        const existingTimer = copyResetTimers.get(button);
+        if (existingTimer) clearTimeout(existingTimer);
+        button.classList.add('mdv-copied');
+        button.setAttribute('aria-label', 'Copied');
+        button.setAttribute('title', 'Copied');
+        const timer = setTimeout(() => {
+          button.classList.remove('mdv-copied');
+          button.setAttribute('aria-label', 'Copy fenced block');
+          button.setAttribute('title', 'Copy');
+          copyResetTimers.delete(button);
+        }, 1400);
+        copyResetTimers.set(button, timer);
+      });
+    });
   }
 
   function protectMath(source) {
