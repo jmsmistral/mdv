@@ -227,7 +227,10 @@ the app. Existing non-Markdown local files still open through macOS.
 Math is tokenized on the web side before Markdown parsing, then restored as
 MathJax delimiters after Markdown has produced sanitized HTML. This protects
 backslashes, underscores, asterisks, and percent signs inside formulas from
-Markdown interpretation.
+Markdown interpretation. The prose math tokenizer explicitly bypasses fenced
+blocks. `math`/`tex`/`latex` fences are handled by the fence renderer, while all
+other fence contents—including dollar signs and TeX-looking strings—remain
+literal code.
 
 Supported inline math syntax:
 
@@ -254,7 +257,11 @@ column.
 
 Fenced code blocks are highlighted in the web renderer with bundled
 Highlight.js. `renderer.js` special-cases `math`/`tex`/`latex` fences as display
-math and `mermaid` fences as Mermaid diagrams.
+math and `mermaid` fences as Mermaid diagrams. The checked-in Highlight.js
+bundle exposes its browser API through an ES-module-style `default` export;
+`renderer.js` resolves that shape (with direct-global fallbacks) once at
+startup. Highlighting happens during markdown-it fence rendering only. Failures
+fall back to escaped code and cannot prevent the subsequent MathJax pass.
 
 ### Images
 
@@ -393,6 +400,17 @@ This runs:
 4. Copies executable, `Info.plist`, icon, fonts, syntax query files, CLI helper,
    and help document.
 5. Applies ad-hoc code signing.
+
+Renderer regression check:
+
+```sh
+make test
+```
+
+This runs `scripts/test_renderer.js` in Node without third-party test packages.
+The smoke test loads the actual bundled Highlight.js and `renderer.js`, then
+asserts that mixed display math, plaintext/Python/unknown fences, and literal
+math-like fence content complete the MathJax stage successfully.
 
 Release build:
 

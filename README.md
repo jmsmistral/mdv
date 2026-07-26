@@ -98,6 +98,12 @@ installed copy in `/Applications`.
 
 ## Testing Local Changes
 
+Run the dependency-free renderer regression check (requires Node.js):
+
+```sh
+make test
+```
+
 Use the generated app bundle in `build/mdv.app` while developing:
 
 ```sh
@@ -179,7 +185,9 @@ Inline formulas can be used in prose and list items:
 
 The renderer uses bundled MathJax, matching GitHub-style math authoring. Wide
 display formulas keep their natural width and scroll horizontally instead of
-being compressed or wrapped.
+being compressed or wrapped. Display/inline math can coexist with fenced
+`text`, source-code, and unknown-language blocks; fence contents are always
+kept literal unless the fence language is explicitly `math`, `tex`, or `latex`.
 
 ## App Icon
 

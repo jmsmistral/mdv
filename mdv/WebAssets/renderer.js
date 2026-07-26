@@ -1,18 +1,32 @@
 (() => {
   const article = document.getElementById('article');
+  // The bundled Highlight.js build is an ES-module-style wrapper whose
+  // browser global exposes the actual API as `hljs.default`. Keep compatibility
+  // with conventional builds that expose the API directly, but resolve it once
+  // here so a fenced block can never abort the later MathJax pass merely
+  // because the bundle shape changed.
+  const highlightJS = [
+    window.hljs?.default,
+    window.hljs?.HighlightJS,
+    window.hljs
+  ].find((candidate) => (
+    typeof candidate?.highlight === 'function'
+    && typeof candidate?.highlightAuto === 'function'
+    && typeof candidate?.getLanguage === 'function'
+  )) || null;
   const md = window.markdownit({
     html: true,
     linkify: true,
     typographer: false,
     breaks: false,
     highlight(code, lang) {
-      if (!window.hljs) return escapeHTML(code);
+      if (!highlightJS) return escapeHTML(code);
       const language = (lang || '').trim().split(/\s+/)[0].toLowerCase();
       try {
-        if (language && window.hljs.getLanguage(language)) {
-          return window.hljs.highlight(code, {language}).value;
+        if (language && highlightJS.getLanguage(language)) {
+          return highlightJS.highlight(code, {language}).value;
         }
-        return window.hljs.highlightAuto(code).value;
+        return highlightJS.highlightAuto(code).value;
       } catch {
         return escapeHTML(code);
       }
@@ -100,10 +114,6 @@
       });
     });
 
-    if (window.hljs) {
-      article.querySelectorAll('pre code').forEach((block) => window.hljs.highlightElement(block));
-    }
-
     renderMermaid();
     typesetMath(generation).then((completed) => {
       if (generation !== renderGeneration) return;
@@ -140,6 +150,16 @@
   }
 
   function protectMath(source) {
+    // Fenced content is literal Markdown input. Math/TeX/LaTeX fences are
+    // handled deliberately by the markdown-it fence renderer above; every
+    // other language must preserve dollar signs and TeX-looking text exactly.
+    // Running the prose tokenizer through a code fence would turn examples
+    // such as `$value$` into math placeholders before markdown-it can protect
+    // them as code.
+    if (/^ {0,3}(?:`{3,}|~{3,})/.test(source)) {
+      return {text: source, math: []};
+    }
+
     const math = [];
     const tokenFor = (tex, display) => {
       const token = `@@MDV_MATH_${math.length}@@`;

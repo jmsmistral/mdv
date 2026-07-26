@@ -56,7 +56,7 @@ NOTARY_PROFILE ?= mdv-notary
 # replace with --notes-file CHANGELOG.md once we curate one.
 NOTES_FILE    ?=
 
-.PHONY: all deps build release run clean install install-cli uninstall register icon help \
+.PHONY: all deps build test test-renderer release run clean install install-cli uninstall register icon help \
         check-version sign zip-notary notarize staple zip-release checksum verify-release \
         dist github-release
 
@@ -68,6 +68,7 @@ help:
 	@echo "  release           Build release into ./$(APP)"
 	@echo "  run               Build and launch mdv"
 	@echo "  clean             Remove ./build/ and ./.build/"
+	@echo "  test              Run renderer regression checks"
 	@echo "  icon              Regenerate $(ICON_DST) from $(ICON_SRC)"
 	@echo "  deps              Verify build prerequisites (run automatically before build)"
 	@echo ""
@@ -129,6 +130,13 @@ deps:
 
 build: deps
 	./build.sh $(CONFIG)
+
+test: test-renderer
+
+test-renderer:
+	@command -v node >/dev/null 2>&1 || { \
+	  echo "✗ node not on PATH. Install Node.js to run renderer checks."; exit 1; }
+	node scripts/test_renderer.js
 
 release: deps
 	./build.sh release

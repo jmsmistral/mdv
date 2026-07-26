@@ -33,6 +33,9 @@ history sidebar with the rest.
   setext H2) plus inline dash sequences that must *not* become rules.
   Useful for verifying thematic-break rendering with View → Smart
   Typography on and off.
+- [math-and-code.md](math-and-code.md) — multiline display math mixed with
+  `text`, `python`, and unknown-language fences, including TeX-like strings
+  that must remain literal inside code.
 
 ## Quick checklist
 
@@ -49,6 +52,8 @@ history sidebar with the rest.
 6. **Images** — see [images.md](images.md). The relative one should
    render; the broken reference should show a "image not found"
    placeholder.
+7. **Math + code** — see [math-and-code.md](math-and-code.md). All three
+   display formulas should typeset while every fenced block remains code.
 
 ## Notes
 
