@@ -13,6 +13,13 @@ A "totally solved problem in computer science" rendered into a window. Here is w
 
 ## Moving around
 
+- **J** / **K** — scroll down and up through the article, just like the Down
+  Arrow and Up Arrow keys.
+- **Shift-[** / **Shift-]** — jump backward and forward through top-level `#`
+  sections, wrapping between the first and last section.
+- **Escape** — close any active find or filter boxes and return keyboard focus
+  to the article.
+- The article receives keyboard focus automatically when it first opens.
 - **⌘←** / **⌘→** — back and forward through files you have recently opened. Like a browser. The thing browsers do.
 - Click a link to a sibling `.md` in the same directory — it loads. Click an `https://` link — it goes to your browser, where it belongs.
 - `#fragment` links scroll to the matching heading. `[See above](#earlier-section)` actually does that.

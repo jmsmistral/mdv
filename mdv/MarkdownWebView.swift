@@ -17,7 +17,9 @@ struct MarkdownWebView: NSViewRepresentable {
     let findScrollNonce: Int
     let scrollTarget: Int?
     let fragmentTarget: String?
+    let focusRequest: Int
     let onTopBlockChanged: (Int) -> Void
+    let onTopLevelSectionNavigation: (Int) -> Void
     let onMatchesChanged: ([Int]) -> Void
     let onLinkClicked: (URL) -> Void
     let onImageClicked: (URL, String) -> Void
@@ -51,7 +53,7 @@ struct MarkdownWebView: NSViewRepresentable {
                 allowingReadAccessTo: url.deletingLastPathComponent().deletingLastPathComponent()
             )
         }
-        context.coordinator.webView = webView
+        context.coordinator.attach(to: webView)
         return webView
     }
 
@@ -62,6 +64,7 @@ struct MarkdownWebView: NSViewRepresentable {
         context.coordinator.applyThemeIfNeeded()
         context.coordinator.applyFindIfNeeded()
         context.coordinator.scrollIfNeeded()
+        context.coordinator.focusIfNeeded()
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
@@ -74,14 +77,122 @@ struct MarkdownWebView: NSViewRepresentable {
         private var lastFindKey = ""
         private var lastScrollTarget: Int?
         private var lastFragmentTarget: String?
+        private var lastFocusRequest: Int?
+        private var appliedInitialFocus = false
+        private var keyboardMonitor: Any?
 
         init(_ parent: MarkdownWebView) {
             self.parent = parent
         }
 
+        deinit {
+            if let keyboardMonitor {
+                NSEvent.removeMonitor(keyboardMonitor)
+            }
+        }
+
+        func attach(to webView: WKWebView) {
+            self.webView = webView
+            guard keyboardMonitor == nil else { return }
+            keyboardMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, self.isArticleFocused(for: event) else { return event }
+                if let direction = self.topLevelSectionDirection(for: event) {
+                    self.parent.onTopLevelSectionNavigation(direction)
+                    return nil
+                }
+                return self.arrowEvent(for: event) ?? event
+            }
+        }
+
+        private func isArticleFocused(for event: NSEvent) -> Bool {
+            guard let webView,
+                  event.window === webView.window,
+                  let firstResponder = webView.window?.firstResponder
+            else { return false }
+            if firstResponder === webView { return true }
+            guard let responderView = firstResponder as? NSView else { return false }
+            return responderView.isDescendant(of: webView)
+        }
+
+        private func arrowEvent(for event: NSEvent) -> NSEvent? {
+            let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let disallowedModifiers: NSEvent.ModifierFlags = [.command, .control, .option, .shift, .function]
+            guard modifiers.intersection(disallowedModifiers).isEmpty else { return nil }
+
+            let key = event.charactersIgnoringModifiers?.lowercased()
+            let arrowCharacters: String
+            let arrowKeyCode: UInt16
+            switch key {
+            case "j":
+                arrowCharacters = "\u{F701}"
+                arrowKeyCode = 125
+            case "k":
+                arrowCharacters = "\u{F700}"
+                arrowKeyCode = 126
+            default:
+                return nil
+            }
+
+            return NSEvent.keyEvent(
+                with: event.type,
+                location: event.locationInWindow,
+                modifierFlags: event.modifierFlags,
+                timestamp: event.timestamp,
+                windowNumber: event.windowNumber,
+                context: nil,
+                characters: arrowCharacters,
+                charactersIgnoringModifiers: arrowCharacters,
+                isARepeat: event.isARepeat,
+                keyCode: arrowKeyCode
+            )
+        }
+
+        private func topLevelSectionDirection(for event: NSEvent) -> Int? {
+            let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            let disallowedModifiers: NSEvent.ModifierFlags = [.command, .control, .option, .function]
+            guard modifiers.contains(.shift),
+                  modifiers.intersection(disallowedModifiers).isEmpty
+            else { return nil }
+
+            // On macOS, `charactersIgnoringModifiers` still reports "{" and
+            // "}" for the shifted bracket keys. Match their hardware key
+            // codes first, then keep character fallbacks for remapped layouts.
+            switch event.keyCode {
+            case 33: return -1 // [ / {
+            case 30: return 1  // ] / }
+            default:
+                switch event.charactersIgnoringModifiers {
+                case "[", "{": return -1
+                case "]", "}": return 1
+                default: return nil
+                }
+            }
+        }
+
+        func focusIfNeeded() {
+            let request = parent.focusRequest
+            guard request != lastFocusRequest, let webView else { return }
+            lastFocusRequest = request
+            focus(webView)
+        }
+
+        private func focusInitiallyIfNeeded(_ webView: WKWebView) {
+            guard !appliedInitialFocus else { return }
+            appliedInitialFocus = true
+            focus(webView)
+        }
+
+        private func focus(_ webView: WKWebView) {
+            DispatchQueue.main.async { [weak webView] in
+                guard let webView else { return }
+                webView.window?.makeFirstResponder(webView)
+            }
+        }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             loaded = true
             renderIfNeeded(force: true)
+            focusInitiallyIfNeeded(webView)
         }
 
         func userContentController(
@@ -98,6 +209,9 @@ struct MarkdownWebView: NSViewRepresentable {
             case "loaded":
                 loaded = true
                 renderIfNeeded(force: true)
+                if let webView {
+                    focusInitiallyIfNeeded(webView)
+                }
             case "topBlock":
                 if let index = body["index"] as? Int {
                     parent.onTopBlockChanged(index)

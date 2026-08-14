@@ -254,6 +254,7 @@ struct ContentView: View {
     @State private var currentMatchIndex: Int = 0
     @State private var findScrollNonce: Int = 0
     @State private var findFieldRequestFocus: Bool = false
+    @State private var articleFocusRequest: Int = 0
     @StateObject private var keyMonitor = KeyMonitor()
     @StateObject private var colorPanelEscapeMonitor = ColorPanelEscapeMonitor()
     @StateObject private var imagePreviewKeyMonitor = KeyMonitor()
@@ -332,11 +333,16 @@ struct ContentView: View {
     }
 
     final class KeyMonitor: ObservableObject {
+        weak var window: NSWindow?
         private var monitor: Any?
 
         func install(onEscape: @escaping () -> Void) {
             guard monitor == nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self,
+                      let window = self.window,
+                      event.window === window
+                else { return event }
                 if event.keyCode == 53 {
                     onEscape()
                     return nil
@@ -421,6 +427,8 @@ struct ContentView: View {
         .environment(\.openURL, OpenURLAction { url in handleLinkClick(url) })
         .background(WindowAccessor { window in
             applyThemeToWindow(window)
+            keyMonitor.window = window
+            imagePreviewKeyMonitor.window = window
         })
         .onChange(of: themes.current) { _, _ in
             for window in NSApp.windows { applyThemeToWindow(window) }
@@ -448,15 +456,7 @@ struct ContentView: View {
             forwardStack.removeAll()
         }
         .onExitCommand {
-            if imagePreview != nil {
-                imagePreview = nil
-            } else if linkNotice != nil {
-                linkNotice = nil
-            } else if themeEditorVisible {
-                requestThemeAction(.closeEditor)
-            } else if isSearching {
-                closeFind()
-            }
+            handleEscapeShortcut()
         }
     }
 
@@ -647,16 +647,10 @@ struct ContentView: View {
                 pendingAnchorBlock = landingBlock
             }
         }
-        .onChange(of: isSearching) { active in
-            if active {
-                keyMonitor.install(onEscape: { closeFind() })
-            } else {
-                keyMonitor.uninstall()
-            }
-        }
         .onAppear {
             paneTracker.sidebarRightEdge = sidebarCollapsed ? 0 : (sidebarWidth + 8) // include drag handle width
             paneTracker.install()
+            keyMonitor.install(onEscape: { handleEscapeShortcut() })
             if let url = initialURL {
                 loadFile(url)
             } else if !attemptedRootRestore {
@@ -685,6 +679,7 @@ struct ContentView: View {
                 persistScrollPosition(for: entry)
             }
             paneTracker.uninstall()
+            keyMonitor.uninstall()
         }
         .onChange(of: sidebarWidth) { newValue in
             if !sidebarCollapsed {
@@ -963,7 +958,7 @@ struct ContentView: View {
                     openSelectedGlobalHit()
                 }
                 .onExitCommand {
-                    closeSidebarSearch()
+                    focusArticleAndDismissFindInputs()
                 }
             Button(action: closeSidebarSearch) {
                 Image(systemName: "xmark.circle.fill")
@@ -1756,11 +1751,15 @@ struct ContentView: View {
                     findScrollNonce: findScrollNonce,
                     scrollTarget: tocScrollTrigger ?? pendingAnchorBlock,
                     fragmentTarget: nil,
+                    focusRequest: articleFocusRequest,
                     onTopBlockChanged: { idx in
                         visibleBlocks = [idx]
                         if tocSelectionLock == nil {
                             tocSelectedBlock = tocHeadingBlock(forVisibleBlock: idx)
                         }
+                    },
+                    onTopLevelSectionNavigation: { direction in
+                        navigateTopLevelSection(by: direction)
                     },
                     onMatchesChanged: { blockIndexes in
                         let next = blockIndexes.map(SearchMatch.init(blockIndex:))
@@ -2656,7 +2655,7 @@ struct ContentView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(themes.current.text)
                 .focused($tocSearchFocused)
-                .onExitCommand { closeTocSearch() }
+                .onExitCommand { focusArticleAndDismissFindInputs() }
             Button(action: closeTocSearch) {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 11))
@@ -3031,6 +3030,27 @@ struct ContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
     }
 
+    /// Cycles through level-1 headings, matching the unindented top-level
+    /// rows in the TOC. Use the pinned smooth-scroll target when present so
+    /// rapid key repeats advance immediately instead of selecting the same
+    /// heading until WebKit reports its new top-visible block.
+    private func navigateTopLevelSection(by direction: Int) {
+        let sections = tocHeadings.filter { $0.level == 1 }
+        guard !sections.isEmpty, direction != 0 else { return }
+
+        let referenceBlock = tocSelectionLock ?? topVisibleBlock
+        let currentIndex = sections.lastIndex { $0.blockIndex <= referenceBlock }
+        let targetIndex: Int
+        if let currentIndex {
+            targetIndex = (currentIndex + (direction > 0 ? 1 : -1) + sections.count) % sections.count
+        } else {
+            targetIndex = direction > 0 ? 0 : sections.count - 1
+        }
+
+        pushSameDocSnapshot()
+        navigateFromTOC(to: sections[targetIndex].blockIndex)
+    }
+
     // MARK: - Find Bar
 
     private var findBar: some View {
@@ -3043,7 +3063,7 @@ struct ContentView: View {
                 placeholder: "Find",
                 requestFocus: $findFieldRequestFocus,
                 onSubmit: { nextMatch() },
-                onEscape: { closeFind() }
+                onEscape: { focusArticleAndDismissFindInputs() }
             )
             .frame(minWidth: 120)
             if !query.isEmpty {
@@ -3400,6 +3420,40 @@ struct ContentView: View {
         query = ""
         matches = []
         currentMatchIndex = 0
+    }
+
+    /// Escape returns keyboard control to the rendered article from any of
+    /// the app's search surfaces. Incrementing the request lets the WebKit
+    /// representable perform first-responder work after SwiftUI removes the
+    /// transient fields from the hierarchy.
+    private func focusArticleAndDismissFindInputs() {
+        if isSearching {
+            closeFind()
+        }
+        if globalSearchVisible || !globalQuery.isEmpty {
+            closeSidebarSearch()
+        } else {
+            globalSearchFocused = false
+        }
+        if tocSearchVisible || !tocSearchQuery.isEmpty {
+            closeTocSearch()
+        } else {
+            tocSearchFocused = false
+        }
+        paneTracker.lastFocusedPane = .viewer
+        articleFocusRequest &+= 1
+    }
+
+    private func handleEscapeShortcut() {
+        if imagePreview != nil {
+            imagePreview = nil
+        } else if linkNotice != nil {
+            linkNotice = nil
+        } else if themeEditorVisible {
+            requestThemeAction(.closeEditor)
+        } else {
+            focusArticleAndDismissFindInputs()
+        }
     }
 
     private func nextMatch() {

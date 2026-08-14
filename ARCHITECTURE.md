@@ -186,6 +186,26 @@ watching. The web renderer receives the raw Markdown, parsed mdv block list,
 theme colors, font scale, current document path, wiki root, and remote-image
 setting through a Swift-to-JavaScript payload.
 
+`MarkdownWebView.Coordinator` installs a window-local keyboard monitor while
+the article owns keyboard focus. Plain `j` and `k` events are translated into
+Down Arrow and Up Arrow events before WebKit handles them, so Vim-style
+scrolling inherits WebKit's native arrow-key distance, repeat, and acceleration.
+Modified shortcuts and keys typed into native search fields remain unchanged.
+Escape dismisses the document-find bar, wiki search, and table-of-contents
+filter, then increments an article-focus request passed to `MarkdownWebView`.
+The coordinator fulfills a new request asynchronously by making its web view
+the window's first responder after SwiftUI removes the transient search fields.
+It also applies focus once when the renderer initially loads. A main-window
+local Escape monitor ensures the return-to-article action does not depend on
+the current native control forwarding `cancelOperation` through SwiftUI; sheets
+and other windows remain outside that monitor.
+
+While the article owns keyboard focus, `Shift-[` and `Shift-]` call back into
+`ContentView` to navigate backward and forward through level-1 headings. The
+navigation uses the same smooth-scroll and temporary TOC-selection lock as a
+TOC click. Its cyclic index uses the pending locked target during rapid repeats
+and wraps between the first and last top-level heading.
+
 Bundled web assets live under `mdv/WebAssets/` and are copied into
 `build/mdv.app/Contents/Resources/WebAssets` by `build.sh`.
 

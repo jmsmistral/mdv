@@ -47,6 +47,13 @@ generated `.app` bundle for local development without installing into
 - Keep bookmarks scoped to the currently opened wiki directory.
 - Navigate bookmarks with `Command-1` through `Command-5`.
 - Track per-file scroll position and restore it when returning to a document.
+- Scroll the rendered document with the Vim-style `j` / `k` keys as aliases
+  for Down Arrow / Up Arrow while the article has keyboard focus.
+- Cycle backward and forward through top-level (`#`) document sections with
+  `Shift-[` / `Shift-]`, wrapping between the first and last section.
+- Press Escape to dismiss active document, wiki, and table-of-contents search
+  fields and return keyboard focus to the rendered article.
+- Give the rendered article keyboard focus automatically when it first opens.
 - Watch the current file for disk changes and reload it automatically.
 - Select, edit, create, clone, and delete custom color themes from a live-preview
   theme inspector. Theme edits are saved explicitly, with a save/discard prompt
