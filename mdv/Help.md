@@ -20,7 +20,9 @@ A "totally solved problem in computer science" rendered into a window. Here is w
 - **Escape** — close any active find or filter boxes and return keyboard focus
   to the article.
 - The article receives keyboard focus automatically when it first opens.
-- **⌘←** / **⌘→** — back and forward through files you have recently opened. Like a browser. The thing browsers do.
+- **⌘H** / **⌘L** — back and forward through files you have recently opened.
+  The matching chevrons live beside the filename. **⌘H** belongs to Back in
+  mdv, so Hide mdv remains in the application menu without a shortcut.
 - Click a link to a sibling `.md` in the same directory — it loads. Click an `https://` link — it goes to your browser, where it belongs.
 - `#fragment` links scroll to the matching heading. `[See above](#earlier-section)` actually does that.
 
@@ -54,6 +56,14 @@ top-right corner. Clicking it copies the block's original contents to the
 clipboard; a brief green check confirms the copy. This also works for
 plaintext, math, Mermaid, and unknown-language fences.
 
+## PDF export
+
+Click the export button immediately to the right of Bookmark to save the active
+wiki document as a PDF. The PDF is one continuous page at the current article
+width and keeps the active light or dark theme. mdv waits for fonts, images,
+math, and diagrams before capture, while leaving find highlights, hover effects,
+and copy buttons out of the result.
+
 ## Bookmarks
 
 Every program eventually evolves bookmarks. We did not fight it.
@@ -68,6 +78,8 @@ Every program eventually evolves bookmarks. We did not fight it.
 - **Wiki** — use the list/tree button beside search to switch between the flat
   document list and an expandable folder tree. Click a directory's chevron,
   folder icon, or name to expand or collapse it. Your choice survives restart.
+  The active document is scrolled into view; tree mode opens its parent folders
+  whenever needed so its selected row remains visible.
 - **TOC** — h1/h2/h3 headings, click to jump. Toggle from the toolbar.
 - **History** — every file you have opened, ever, until you swipe one left and tap delete. Survives restart.
 

@@ -33,6 +33,21 @@ struct WikiTreeNode: Identifiable {
 
         return root.nodes(relativeTo: "")
     }
+
+    /// Directory node IDs from the root down to a document's immediate
+    /// parent. These use the same cumulative relative paths as `build`, so
+    /// callers can reveal a document by expanding every ancestor at once.
+    static func ancestorDirectoryIDs(for document: WikiDocument) -> Set<String> {
+        var relativePath = ""
+        return Set(document.relativeParentPath
+            .split(separator: "/", omittingEmptySubsequences: true)
+            .map { component in
+                relativePath = relativePath.isEmpty
+                    ? String(component)
+                    : "\(relativePath)/\(component)"
+                return "directory:\(relativePath)"
+            })
+    }
 }
 
 private final class WikiTreeDirectory {

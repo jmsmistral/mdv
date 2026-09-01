@@ -43,6 +43,22 @@ struct mdvApp: App {
         .defaultSize(width: 1080, height: 720)
         .windowToolbarStyle(.unified(showsTitle: true))
         .commands {
+            // Cmd-H is intentionally reassigned to browser-style Back below.
+            // Keep the standard visibility actions in the application menu,
+            // but leave Hide mdv without a key equivalent so the navigation
+            // command has an unambiguous shortcut.
+            CommandGroup(replacing: .appVisibility) {
+                Button("Hide mdv") {
+                    NSApp.hide(nil)
+                }
+                Button("Hide Others") {
+                    NSApp.hideOtherApplications(nil)
+                }
+                .keyboardShortcut("h", modifiers: [.command, .option])
+                Button("Show All") {
+                    NSApp.unhideAllApplications(nil)
+                }
+            }
             CommandGroup(after: .appInfo) {
                 Divider()
                 Button("Install Command Line Tool…") {
@@ -88,11 +104,11 @@ struct mdvApp: App {
                 Button("Back") {
                     NotificationCenter.default.post(name: .navigateBack, object: nil)
                 }
-                .keyboardShortcut(.leftArrow, modifiers: .command)
+                .keyboardShortcut("h", modifiers: .command)
                 Button("Forward") {
                     NotificationCenter.default.post(name: .navigateForward, object: nil)
                 }
-                .keyboardShortcut(.rightArrow, modifiers: .command)
+                .keyboardShortcut("l", modifiers: .command)
             }
             // View menu addition: Smart Typography toggle. Sits in the
             // SwiftUI-generated View menu (CommandGroup(after: .toolbar)).

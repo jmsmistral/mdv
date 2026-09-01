@@ -88,6 +88,14 @@ icon, name, and remaining row width a single disclosure target. The toolbar
 toggle's choice is stored in `UserDefaults`, while disclosure expansion is
 view-local.
 
+The sidebar list is wrapped in `ScrollViewReader`. When a document is restored,
+selected through navigation, or revealed after switching sidebar modes,
+`ContentView` scrolls its tagged row into view. In tree mode it first derives
+the document's cumulative ancestor directory IDs through `WikiTreeNode`, unions
+them into the view-local disclosure set, and waits one layout pass before
+scrolling to the newly materialized selected row. Manual disclosure remains
+available after that reveal.
+
 ## Persistence
 
 `mdv/Database.swift` provides the single shared SQLite store at:
@@ -138,7 +146,14 @@ landing viewport.
 Built-in help is materialized as a Markdown file under Application Support and
 opened through the same renderer as wiki documents. Before Help.md replaces the
 active wiki root, `ContentView` records the current wiki root, selected file, and
-top-visible block. `Command-Left Arrow` from Help.md restores that snapshot.
+top-visible block. `Command-H` from Help.md restores that snapshot.
+
+Browser-style Back and Forward use `Command-H` and `Command-L`, with matching
+navigation-toolbar chevrons whose enabled state follows the in-memory stacks
+and the special Help return snapshot. Because `Command-H` is normally macOS's
+Hide shortcut, `mdvApp` replaces the standard application-visibility command
+group: Hide remains in the application menu without a key equivalent, while
+Hide Others retains `Option-Command-H`.
 
 ## Bookmarks
 
@@ -310,6 +325,31 @@ Behavior:
 - clicking a rendered image opens a full-window preview overlay;
 - Escape or clicking outside the image closes the overlay.
 
+### PDF Export
+
+The export toolbar button sits immediately after Bookmark and targets only the
+active wiki document. `ContentView` obtains a destination through `NSSavePanel`,
+then sends a path-bound, one-shot request into `MarkdownWebView`. Help and empty
+documents cannot be exported, and the button stays disabled while a request is
+active.
+
+The coordinator queues the request until `renderer.js` reports the current
+render ready. Renderer readiness includes both MathJax and Mermaid; export
+preparation additionally waits for bundled fonts and for rendered images to
+load or reach a bounded timeout. A temporary `mdv-exporting` body class removes
+copy controls and transient hover/find backgrounds without changing the active
+theme or article layout. The coordinator invokes this asynchronous preparation
+through `WKWebView.callAsyncJavaScript`, which awaits the renderer Promise and
+bridges only its resolved geometry dictionary back to Swift. It passes that
+rectangle to `WKWebView.createPDF`, producing one continuous PDF page at the
+current viewer width. The class is removed after capture, and `ContentView`
+writes the returned data atomically.
+
+Each request retains the source document path. If navigation changes the active
+page during preparation or capture, the coordinator discards the result and
+reports an error rather than writing a PDF for the wrong document. Rendering,
+geometry, WebKit, and filesystem failures are surfaced through a native alert.
+
 ## File Watching
 
 `FileWatcher` in `ContentView.swift` watches the currently selected Markdown file
@@ -443,6 +483,8 @@ asserts that mixed display math, plaintext/Python/unknown fences, and literal
 math-like fence content complete the MathJax stage successfully. It also checks
 that every fence receives a hover copy control, copying returns the original
 unhighlighted source, and the copied state resets after its green success cue.
+PDF assertions cover Mermaid-inclusive readiness, full-document geometry, clean
+export styling, and restoration of normal renderer state after capture.
 
 Release build:
 

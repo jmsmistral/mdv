@@ -309,6 +309,33 @@ pre code {
   display: block;
 }
 
+/* PDF capture keeps the active theme and article layout while removing
+   transient controls and highlights that are meaningful only on screen. */
+body.mdv-exporting {
+  overflow: visible;
+}
+
+body.mdv-exporting .mdv-copy-button {
+  display: none !important;
+}
+
+body.mdv-exporting .mdv-block.mdv-hover,
+body.mdv-exporting .mdv-block.mdv-find-hit,
+body.mdv-exporting .mdv-block.mdv-find-current,
+body.mdv-exporting .mdv-mark,
+body.mdv-exporting .mdv-mark-current {
+  background: transparent !important;
+}
+
+body.mdv-exporting .mdv-mark,
+body.mdv-exporting .mdv-mark-current {
+  color: inherit !important;
+}
+
+body.mdv-exporting img {
+  cursor: default;
+}
+
 table {
   border-collapse: collapse;
   display: block;

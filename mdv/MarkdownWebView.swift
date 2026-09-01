@@ -3,6 +3,28 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
+struct MarkdownPDFExportRequest: Equatable {
+    let id: Int
+    let documentPath: String
+}
+
+enum MarkdownPDFExportError: LocalizedError {
+    case pageChanged
+    case rendererFailed(String)
+    case invalidPageSize
+
+    var errorDescription: String? {
+        switch self {
+        case .pageChanged:
+            return "The active page changed before the PDF was ready. Please export it again."
+        case .rendererFailed(let message):
+            return message
+        case .invalidPageSize:
+            return "The rendered page did not report a valid PDF size."
+        }
+    }
+}
+
 struct MarkdownWebView: NSViewRepresentable {
     let markdown: String
     let blocks: [String]
@@ -18,11 +40,13 @@ struct MarkdownWebView: NSViewRepresentable {
     let scrollTarget: Int?
     let fragmentTarget: String?
     let focusRequest: Int
+    let pdfExportRequest: MarkdownPDFExportRequest?
     let onTopBlockChanged: (Int) -> Void
     let onTopLevelSectionNavigation: (Int) -> Void
     let onMatchesChanged: ([Int]) -> Void
     let onLinkClicked: (URL) -> Void
     let onImageClicked: (URL, String) -> Void
+    let onPDFExportFinished: (Int, Result<Data, Error>) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(self)
@@ -65,6 +89,7 @@ struct MarkdownWebView: NSViewRepresentable {
         context.coordinator.applyFindIfNeeded()
         context.coordinator.scrollIfNeeded()
         context.coordinator.focusIfNeeded()
+        context.coordinator.exportPDFIfNeeded()
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
@@ -80,6 +105,11 @@ struct MarkdownWebView: NSViewRepresentable {
         private var lastFocusRequest: Int?
         private var appliedInitialFocus = false
         private var keyboardMonitor: Any?
+        private var renderReady = false
+        private var renderFailure: MarkdownPDFExportError?
+        private var lastPDFExportRequestID: Int?
+        private var pendingPDFExportRequest: MarkdownPDFExportRequest?
+        private var activePDFExportRequest: MarkdownPDFExportRequest?
 
         init(_ parent: MarkdownWebView) {
             self.parent = parent
@@ -212,6 +242,10 @@ struct MarkdownWebView: NSViewRepresentable {
                 if let webView {
                     focusInitiallyIfNeeded(webView)
                 }
+            case "ready":
+                renderReady = true
+                renderFailure = nil
+                performPendingPDFExportIfReady()
             case "topBlock":
                 if let index = body["index"] as? Int {
                     parent.onTopBlockChanged(index)
@@ -243,6 +277,11 @@ struct MarkdownWebView: NSViewRepresentable {
                 } else {
                     NSLog("mdv web renderer error: %@ (%@:%d)", message, source, line)
                 }
+                let exportError = MarkdownPDFExportError.rendererFailed(
+                    "The page could not finish rendering for PDF export: \(message)"
+                )
+                renderFailure = exportError
+                failPendingPDFExport(with: exportError)
             default:
                 break
             }
@@ -260,6 +299,8 @@ struct MarkdownWebView: NSViewRepresentable {
             lastRenderKey = renderKey
             lastThemeKey = parent.themeKey
             lastFindKey = ""
+            renderReady = false
+            renderFailure = nil
 
             guard let data = try? JSONEncoder().encode(parent.payload),
                   let json = String(data: data, encoding: .utf8)
@@ -366,6 +407,166 @@ struct MarkdownWebView: NSViewRepresentable {
                 """) { result, error in
                     self.logJavaScriptResult(result, error: error, context: "scrollToFragment")
                 }
+            }
+        }
+
+        func exportPDFIfNeeded() {
+            if let active = activePDFExportRequest,
+               active.documentPath != parent.documentPath {
+                completePDFExport(active, result: .failure(MarkdownPDFExportError.pageChanged))
+            }
+            if let pending = pendingPDFExportRequest,
+               pending.documentPath != parent.documentPath {
+                pendingPDFExportRequest = nil
+                notifyPDFExportFinished(
+                    pending,
+                    result: .failure(MarkdownPDFExportError.pageChanged)
+                )
+            }
+
+            guard let request = parent.pdfExportRequest,
+                  request.id != lastPDFExportRequestID else { return }
+            lastPDFExportRequestID = request.id
+
+            guard activePDFExportRequest == nil,
+                  pendingPDFExportRequest == nil else {
+                notifyPDFExportFinished(
+                    request,
+                    result: .failure(
+                        MarkdownPDFExportError.rendererFailed(
+                            "Another PDF export is already in progress."
+                        )
+                    )
+                )
+                return
+            }
+
+            pendingPDFExportRequest = request
+            if let renderFailure, !renderReady {
+                pendingPDFExportRequest = nil
+                notifyPDFExportFinished(request, result: .failure(renderFailure))
+                return
+            }
+            performPendingPDFExportIfReady()
+        }
+
+        private func performPendingPDFExportIfReady() {
+            guard renderReady,
+                  activePDFExportRequest == nil,
+                  let request = pendingPDFExportRequest,
+                  let webView else { return }
+
+            guard request.documentPath == parent.documentPath else {
+                pendingPDFExportRequest = nil
+                notifyPDFExportFinished(
+                    request,
+                    result: .failure(MarkdownPDFExportError.pageChanged)
+                )
+                return
+            }
+
+            pendingPDFExportRequest = nil
+            activePDFExportRequest = request
+            webView.callAsyncJavaScript(
+                """
+                if (!window.mdvRenderer?.preparePDFExport) {
+                  return {ok: false, error: "PDF export is not available in the renderer"};
+                }
+                return await window.mdvRenderer.preparePDFExport();
+                """,
+                arguments: [:],
+                in: nil,
+                in: .page
+            ) { [weak self, weak webView] result in
+                guard let self,
+                      let webView,
+                      self.activePDFExportRequest?.id == request.id else { return }
+                let value: Any
+                switch result {
+                case .success(let resolvedValue):
+                    value = resolvedValue
+                case .failure(let error):
+                    self.completePDFExport(
+                        request,
+                        result: .failure(
+                            MarkdownPDFExportError.rendererFailed(error.localizedDescription)
+                        )
+                    )
+                    return
+                }
+                guard request.documentPath == self.parent.documentPath else {
+                    self.completePDFExport(
+                        request,
+                        result: .failure(MarkdownPDFExportError.pageChanged)
+                    )
+                    return
+                }
+                guard let dictionary = value as? [String: Any],
+                      dictionary["ok"] as? Bool == true else {
+                    let message = (value as? [String: Any])?["error"] as? String
+                        ?? "The rendered page could not be prepared for PDF export."
+                    self.completePDFExport(
+                        request,
+                        result: .failure(MarkdownPDFExportError.rendererFailed(message))
+                    )
+                    return
+                }
+                guard let width = (dictionary["width"] as? NSNumber)?.doubleValue,
+                      let height = (dictionary["height"] as? NSNumber)?.doubleValue,
+                      width.isFinite,
+                      height.isFinite,
+                      width > 0,
+                      height > 0 else {
+                    self.completePDFExport(
+                        request,
+                        result: .failure(MarkdownPDFExportError.invalidPageSize)
+                    )
+                    return
+                }
+
+                let configuration = WKPDFConfiguration()
+                configuration.rect = CGRect(x: 0, y: 0, width: width, height: height)
+                configuration.allowTransparentBackground = false
+                webView.createPDF(configuration: configuration) { [weak self] result in
+                    self?.completePDFExport(request, result: result)
+                }
+            }
+        }
+
+        private func failPendingPDFExport(with error: Error) {
+            if let active = activePDFExportRequest {
+                completePDFExport(active, result: .failure(error))
+            } else if let pending = pendingPDFExportRequest {
+                pendingPDFExportRequest = nil
+                notifyPDFExportFinished(pending, result: .failure(error))
+            }
+        }
+
+        private func completePDFExport(
+            _ request: MarkdownPDFExportRequest,
+            result: Result<Data, Error>
+        ) {
+            guard activePDFExportRequest?.id == request.id else { return }
+            activePDFExportRequest = nil
+            webView?.evaluateJavaScript("window.mdvRenderer?.finishPDFExport?.();")
+
+            if request.documentPath != parent.documentPath {
+                notifyPDFExportFinished(
+                    request,
+                    result: .failure(MarkdownPDFExportError.pageChanged)
+                )
+            } else {
+                notifyPDFExportFinished(request, result: result)
+            }
+        }
+
+        private func notifyPDFExportFinished(
+            _ request: MarkdownPDFExportRequest,
+            result: Result<Data, Error>
+        ) {
+            let completion = parent.onPDFExportFinished
+            DispatchQueue.main.async {
+                completion(request.id, result)
             }
         }
 

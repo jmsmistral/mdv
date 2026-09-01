@@ -22,6 +22,8 @@ generated `.app` bundle for local development without installing into
   chevron, folder icon, or directory name; the chosen layout persists across
   app launches.
 - Restore the last opened wiki directory and selected document on launch.
+- Reveal the restored or newly selected document in the sidebar; tree mode
+  automatically opens its parent directories so the selected row is visible.
 - Refresh the wiki manually when files are added, removed, or renamed.
 - Add a Markdown file to the active wiki with the toolbar `+` button or
   `Command-N`; choose its name and folder in a native Save panel, then edit it
@@ -47,6 +49,9 @@ generated `.app` bundle for local development without installing into
 - Keep bookmarks scoped to the currently opened wiki directory.
 - Navigate bookmarks with `Command-1` through `Command-5`.
 - Track per-file scroll position and restore it when returning to a document.
+- Navigate backward and forward with `Command-H` / `Command-L` or the toolbar
+  chevrons beside the filename. `Command-H` is reserved for navigation in mdv;
+  Hide remains available from the application menu without that shortcut.
 - Scroll the rendered document with the Vim-style `j` / `k` keys as aliases
   for Down Arrow / Up Arrow while the article has keyboard focus.
 - Cycle backward and forward through top-level (`#`) document sections with
@@ -62,9 +67,12 @@ generated `.app` bundle for local development without installing into
   rows, and Escape closes an open color picker.
 - Support persistent font overrides, zoom, table-of-contents navigation, and
   optional remote image loading.
+- Export the active wiki page from the toolbar as a single continuous PDF page
+  using the current theme and article width. Export waits for fonts, images,
+  MathJax, and Mermaid, and omits transient find/hover controls.
 - Choose between System, Besley, Alegreya, and ET Book reading fonts.
 - Provide an optional command-line launcher script.
-- Open built-in help with `Command-?`; pressing `Command-Left Arrow` from help
+- Open built-in help with `Command-?`; pressing `Command-H` from help
   returns to the previously opened wiki.
 
 ## Requirements

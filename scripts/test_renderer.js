@@ -3,7 +3,8 @@
 // Dependency-free smoke test for the bundled browser renderer. It executes the
 // real Highlight.js bundle and renderer.js in a small DOM-shaped VM context,
 // then verifies that fenced blocks cannot prevent the asynchronous MathJax
-// stage and that math-like fence content remains literal.
+// stage, that math-like fence content remains literal, and that PDF preparation
+// only starts after the complete renderer is ready.
 
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -29,24 +30,39 @@ const messages = [];
 let copyButtons = [];
 let nextTimerID = 1;
 const deferredTimers = new Map();
+let mermaidCalls = 0;
+let resolveMermaid;
+const mermaidGate = new Promise((resolve) => {
+  resolveMermaid = resolve;
+});
+
+function makeClassList(initial = []) {
+  const classes = new Set(initial);
+  return {
+    add(...names) {
+      names.forEach((name) => classes.add(name));
+    },
+    remove(...names) {
+      names.forEach((name) => classes.delete(name));
+    },
+    contains(name) {
+      return classes.has(name);
+    },
+    toggle(name, force) {
+      if (force === true) classes.add(name);
+      else if (force === false) classes.delete(name);
+      else if (classes.has(name)) classes.delete(name);
+      else classes.add(name);
+    },
+  };
+}
 
 function makeCopyButton(copyID) {
-  const classes = new Set(["mdv-copy-button"]);
   const listeners = new Map();
   const attributes = new Map();
   return {
     dataset: {mdvCopyId: copyID},
-    classList: {
-      add(...names) {
-        names.forEach((name) => classes.add(name));
-      },
-      remove(...names) {
-        names.forEach((name) => classes.delete(name));
-      },
-      contains(name) {
-        return classes.has(name);
-      },
-    },
+    classList: makeClassList(["mdv-copy-button"]),
     setAttribute(name, value) {
       attributes.set(name, value);
     },
@@ -66,7 +82,7 @@ function makeCopyButton(copyID) {
 }
 
 const article = {
-  classList: {toggle() {}},
+  classList: makeClassList(),
   _innerHTML: "",
   get innerHTML() {
     return this._innerHTML;
@@ -90,9 +106,24 @@ const article = {
 
 const style = {setProperty() {}};
 const styleSheet = {disabled: false};
+const body = {
+  classList: makeClassList(),
+  clientHeight: 700,
+  clientWidth: 900,
+  dataset: {},
+  scrollHeight: 1380,
+  scrollWidth: 900,
+};
 const document = {
-  body: {dataset: {}},
-  documentElement: {style},
+  body,
+  documentElement: {
+    clientHeight: 700,
+    clientWidth: 900,
+    scrollHeight: 1400,
+    scrollWidth: 920,
+    style,
+  },
+  fonts: {ready: Promise.resolve()},
   getElementById(id) {
     if (id === "article") return article;
     if (id === "hl-light" || id === "hl-dark") return styleSheet;
@@ -124,6 +155,9 @@ const context = {
       return value;
     },
   },
+  requestAnimationFrame(callback) {
+    callback();
+  },
 };
 context.window = context;
 context.mdvPost = (name, body) => messages.push({name, body});
@@ -133,6 +167,13 @@ context.MathJax = {
   typesetClear() {},
   async typesetPromise() {
     typesetCalls += 1;
+  },
+};
+context.mermaid = {
+  initialize() {},
+  async run() {
+    mermaidCalls += 1;
+    await mermaidGate;
   },
 };
 
@@ -187,9 +228,24 @@ context.mdvRenderer.render({
   },
   fontScale: 1,
 });
+const prematurePDFPreparation = context.mdvRenderer.preparePDFExport();
 
 async function finish() {
-  // Drain the renderer's promise chain, including MathJax startup/typesetting.
+  const prematureResult = await prematurePDFPreparation;
+  assert.equal(
+    prematureResult.ok,
+    false,
+    "PDF preparation must reject a render that has not completed"
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(mermaidCalls, 1, "rendering must start Mermaid");
+  assert.ok(
+    !messages.some(({name}) => name === "ready"),
+    "renderer must not post ready before Mermaid completes"
+  );
+  resolveMermaid();
+
+  // Drain the renderer's promise chain, including Mermaid and MathJax.
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
 
@@ -249,7 +305,31 @@ async function finish() {
     "the copied state must use a subtle green cue"
   );
 
-  console.log("✓ renderer handles mixed math/fences and hover-to-copy controls");
+  const pdfGeometry = await context.mdvRenderer.preparePDFExport();
+  assert.equal(pdfGeometry.ok, true, "PDF preparation must succeed after render readiness");
+  assert.equal(pdfGeometry.width, 900, "PDF width must match the rendered viewport");
+  assert.equal(pdfGeometry.height, 1400, "PDF height must cover the full document");
+  assert.ok(
+    body.classList.contains("mdv-exporting"),
+    "PDF preparation must enable clean export styling"
+  );
+  context.mdvRenderer.finishPDFExport();
+  assert.ok(
+    !body.classList.contains("mdv-exporting"),
+    "PDF completion must restore normal renderer styling"
+  );
+  assert.match(
+    rendererCSS,
+    /body\.mdv-exporting \.mdv-copy-button\s*\{[^}]*display:\s*none/s,
+    "PDF styling must omit copy controls"
+  );
+  assert.match(
+    rendererCSS,
+    /body\.mdv-exporting \.mdv-block\.mdv-find-current[\s\S]*background:\s*transparent/s,
+    "PDF styling must omit transient find highlighting"
+  );
+
+  console.log("✓ renderer handles math, fences, copy controls, and PDF preparation");
 }
 
 finish().catch((error) => {

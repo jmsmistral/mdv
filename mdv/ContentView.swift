@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 /// One frame of browser-style back/forward state: which file, plus where
 /// we were scrolled to inside it. Same-doc fragment clicks push a snapshot
-/// with the same `entry` but a different `topBlockIndex`, so ⌘← can scroll
+/// with the same `entry` but a different `topBlockIndex`, so ⌘H can scroll
 /// back to where the user was before they jumped to the heading.
 struct NavSnapshot: Equatable {
     let entry: WikiDocument
@@ -122,18 +122,18 @@ struct ContentView: View {
     @State private var fileWatcher = FileWatcher()
 
     /// Browser-style back stack. Each entry pairs a HistoryEntry with the
-    /// top-visible block index at the moment we left, so ⌘← restores
+    /// top-visible block index at the moment we left, so ⌘H restores
     /// both the file *and* the scroll position. Pushed by every
     /// navigation that changes the current view: cross-doc link clicks,
     /// sidebar selection, ⌘O, drag-drop, history search, bookmark jumps,
-    /// and same-doc fragment clicks. ⌘← pops it. The
+    /// and same-doc fragment clicks. ⌘H pops it. The
     /// `.onChange(of: selectedEntry)` handler in `body` covers cross-doc
     /// pushes; same-doc fragment pushes happen inline in `handleLinkClick`
     /// because `selectedEntry` doesn't change on a fragment-only click.
     /// `goBack` / `goForward` suppress the centralized push via
     /// `suppressBackStackPush` so stack walks don't push themselves back on.
     @State private var backStack: [NavSnapshot] = []
-    /// Forward stack — populated when the user goes back, so ⌘→ can
+    /// Forward stack — populated when the user goes back, so ⌘L can
     /// re-enter what they just left. Cleared on any fresh navigation that
     /// branches the history (i.e. anything that pushes onto backStack).
     @State private var forwardStack: [NavSnapshot] = []
@@ -255,6 +255,10 @@ struct ContentView: View {
     @State private var findScrollNonce: Int = 0
     @State private var findFieldRequestFocus: Bool = false
     @State private var articleFocusRequest: Int = 0
+    @State private var pdfExportRequest: MarkdownPDFExportRequest?
+    @State private var pdfExportDestination: URL?
+    @State private var nextPDFExportRequestID = 0
+    @State private var isExportingPDF = false
     @StateObject private var keyMonitor = KeyMonitor()
     @StateObject private var colorPanelEscapeMonitor = ColorPanelEscapeMonitor()
     @StateObject private var imagePreviewKeyMonitor = KeyMonitor()
@@ -829,23 +833,59 @@ struct ContentView: View {
     }
 
     private var wikiList: some View {
-        List(selection: $selectedEntry) {
-            if sidebarDisplayMode == .tree {
-                ForEach(visibleSidebarTreeItems) { item in
-                    sidebarTreeRow(item)
-                }
-            } else {
-                ForEach(wiki.documents) { document in
-                    sidebarRow(document)
-                        .tag(document)
-                        .contextMenu {
-                            revealInFinderButton(for: document)
-                        }
+        ScrollViewReader { proxy in
+            List(selection: $selectedEntry) {
+                if sidebarDisplayMode == .tree {
+                    ForEach(visibleSidebarTreeItems) { item in
+                        sidebarTreeRow(item)
+                            .id(item.node.document?.path ?? item.id)
+                    }
+                } else {
+                    ForEach(wiki.documents) { document in
+                        sidebarRow(document)
+                            .id(document.path)
+                            .tag(document)
+                            .contextMenu {
+                                revealInFinderButton(for: document)
+                            }
+                    }
                 }
             }
+            .listStyle(.sidebar)
+            .scrollContentBackground(.hidden)
+            .onAppear {
+                revealSelectedSidebarDocument(using: proxy)
+            }
+            .onChange(of: selectedEntry?.path) { _, _ in
+                revealSelectedSidebarDocument(using: proxy)
+            }
+            .onChange(of: sidebarDisplayMode) { _, _ in
+                revealSelectedSidebarDocument(using: proxy)
+            }
         }
-        .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
+    }
+
+    /// Keeps the active document represented by a visible, selected sidebar
+    /// row. Tree mode first opens the complete parent chain; scrolling waits
+    /// one short layout pass only when those new rows need to be materialized.
+    private func revealSelectedSidebarDocument(using proxy: ScrollViewProxy) {
+        guard let document = selectedEntry else { return }
+        let path = document.path
+        var needsTreeLayout = false
+
+        if sidebarDisplayMode == .tree {
+            let ancestors = WikiTreeNode.ancestorDirectoryIDs(for: document)
+            let missingAncestors = ancestors.subtracting(expandedSidebarDirectories)
+            if !missingAncestors.isEmpty {
+                expandedSidebarDirectories.formUnion(missingAncestors)
+                needsTreeLayout = true
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + (needsTreeLayout ? 0.05 : 0)) {
+            guard selectedEntry?.path == path else { return }
+            proxy.scrollTo(path)
+        }
     }
 
     /// Flattens only the expanded portion of the derived wiki hierarchy. This
@@ -1325,6 +1365,21 @@ struct ContentView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            Button(action: goBack) {
+                toolbarIcon(systemName: "chevron.left")
+            }
+            .buttonStyle(.plain)
+            .help("Back (⌘H)")
+            .disabled(!canNavigateBack)
+
+            Button(action: goForward) {
+                toolbarIcon(systemName: "chevron.right")
+            }
+            .buttonStyle(.plain)
+            .help("Forward (⌘L)")
+            .disabled(!canNavigateForward)
+        }
         ToolbarItem(placement: .primaryAction) {
             Button(action: createMarkdownFile) {
                 toolbarIcon(systemName: "plus")
@@ -1346,6 +1401,14 @@ struct ContentView: View {
             .buttonStyle(.plain)
             .help("Bookmark Current Spot (⌘D)")
             .disabled(selectedEntry == nil)
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button(action: beginPDFExport) {
+                toolbarIcon(systemName: "square.and.arrow.up")
+            }
+            .buttonStyle(.plain)
+            .help(isExportingPDF ? "Exporting PDF…" : "Export Current Page as PDF…")
+            .disabled(selectedEntry == nil || isViewingHelp || rawMarkdown.isEmpty || isExportingPDF)
         }
         ToolbarItem(placement: .primaryAction) {
             Button {
@@ -1752,6 +1815,7 @@ struct ContentView: View {
                     scrollTarget: tocScrollTrigger ?? pendingAnchorBlock,
                     fragmentTarget: nil,
                     focusRequest: articleFocusRequest,
+                    pdfExportRequest: pdfExportRequest,
                     onTopBlockChanged: { idx in
                         visibleBlocks = [idx]
                         if tocSelectionLock == nil {
@@ -1775,6 +1839,9 @@ struct ContentView: View {
                     },
                     onImageClicked: { url, alt in
                         handleWebImageClick(url, title: alt)
+                    },
+                    onPDFExportFinished: { requestID, result in
+                        finishPDFExport(requestID: requestID, result: result)
                     }
                 )
                 .onChange(of: tocScrollTrigger) { newValue in
@@ -2975,7 +3042,7 @@ struct ContentView: View {
 
         return Button {
             // Treat a TOC click like a same-doc fragment click: push a
-            // snapshot of where we were so ⌘← can scroll back.
+            // snapshot of where we were so ⌘H can scroll back.
             pushSameDocSnapshot()
             navigateFromTOC(to: heading.blockIndex)
         } label: {
@@ -3140,7 +3207,7 @@ struct ContentView: View {
         let fragment = url.fragment
 
         // Same-document fragment (#section). Resolve to a heading and
-        // scroll there. Push a snapshot of where we were so ⌘← can jump
+        // scroll there. Push a snapshot of where we were so ⌘H can jump
         // back to it — selectedEntry doesn't change on a same-doc
         // fragment click, so the centralized onChange-based push won't
         // fire here.
@@ -3307,9 +3374,86 @@ struct ContentView: View {
         applySnapshot(next)
     }
 
+    private var canNavigateBack: Bool {
+        !backStack.isEmpty || (isViewingHelp && helpReturnSnapshot != nil)
+    }
+
+    private var canNavigateForward: Bool {
+        !forwardStack.isEmpty
+    }
+
     private var isViewingHelp: Bool {
         guard let path = selectedEntry?.path else { return false }
         return HelpManager.isHelpURL(URL(fileURLWithPath: path))
+    }
+
+    private func beginPDFExport() {
+        guard let entry = selectedEntry,
+              !isViewingHelp,
+              !rawMarkdown.isEmpty,
+              !isExportingPDF else {
+            NSSound.beep()
+            return
+        }
+
+        let sourceURL = URL(fileURLWithPath: entry.path)
+        let panel = NSSavePanel()
+        panel.title = "Export Page as PDF"
+        panel.message = "Save the complete rendered page as a single PDF page."
+        panel.prompt = "Export"
+        panel.allowedContentTypes = [.pdf]
+        panel.allowsOtherFileTypes = false
+        panel.canCreateDirectories = true
+        panel.isExtensionHidden = false
+        panel.directoryURL = sourceURL.deletingLastPathComponent()
+        panel.nameFieldStringValue = sourceURL.deletingPathExtension().lastPathComponent + ".pdf"
+
+        guard panel.runModal() == .OK, var destination = panel.url else { return }
+        if destination.pathExtension.isEmpty {
+            destination.appendPathExtension("pdf")
+        }
+
+        nextPDFExportRequestID += 1
+        let request = MarkdownPDFExportRequest(
+            id: nextPDFExportRequestID,
+            documentPath: entry.path
+        )
+        pdfExportDestination = destination.standardizedFileURL
+        isExportingPDF = true
+        pdfExportRequest = request
+    }
+
+    private func finishPDFExport(requestID: Int, result: Result<Data, Error>) {
+        guard pdfExportRequest?.id == requestID else { return }
+        defer {
+            pdfExportRequest = nil
+            pdfExportDestination = nil
+            isExportingPDF = false
+        }
+
+        switch result {
+        case .success(let data):
+            guard let destination = pdfExportDestination else {
+                showPDFExportError("The export destination is no longer available.")
+                return
+            }
+            do {
+                try data.write(to: destination, options: .atomic)
+            } catch {
+                showPDFExportError(error.localizedDescription)
+            }
+        case .failure(let error):
+            showPDFExportError(error.localizedDescription)
+        }
+    }
+
+    private func showPDFExportError(_ message: String) {
+        let alert = NSAlert()
+        alert.messageText = "Couldn't export the PDF"
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     private func restoreFromHelp(_ snapshot: HelpReturnSnapshot) {

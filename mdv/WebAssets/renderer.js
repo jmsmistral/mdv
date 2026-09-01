@@ -42,6 +42,7 @@
   let renderGeneration = 0;
   let mathTypesetQueue = Promise.resolve();
   let renderInProgress = false;
+  let mermaidRenderPromise = Promise.resolve();
   let pendingFindScroll = false;
   let lastRenderFindScrollNonce = null;
   let nextFencedBlockID = 0;
@@ -84,6 +85,7 @@
 
   function render(payload) {
     const generation = ++renderGeneration;
+    finishPDFExport();
     renderInProgress = true;
     currentPayload = payload;
     const renderFindQuery = typeof payload.findQuery === 'string' ? payload.findQuery : currentQuery;
@@ -122,8 +124,10 @@
     });
 
     attachFencedBlockCopyButtons();
-    renderMermaid();
-    typesetMath(generation).then((completed) => {
+    const currentMermaidRender = renderMermaid();
+    mermaidRenderPromise = currentMermaidRender;
+    typesetMath(generation).then(async (completed) => {
+      await currentMermaidRender;
       if (generation !== renderGeneration) return;
       if (!completed) {
         renderInProgress = false;
@@ -376,6 +380,84 @@
     applyTheme(theme || {});
   }
 
+  async function preparePDFExport() {
+    const generation = renderGeneration;
+    if (renderInProgress) {
+      return {ok: false, error: 'The page is still rendering'};
+    }
+
+    try {
+      await mermaidRenderPromise;
+      if (document.fonts?.ready) await document.fonts.ready;
+      await waitForPendingImages(10000);
+      if (generation !== renderGeneration || renderInProgress) {
+        return {ok: false, error: 'The active page changed during PDF preparation'};
+      }
+
+      document.body.classList.add('mdv-exporting');
+      await waitForExportLayout();
+      if (generation !== renderGeneration || renderInProgress) {
+        finishPDFExport();
+        return {ok: false, error: 'The active page changed during PDF preparation'};
+      }
+
+      const root = document.documentElement;
+      const body = document.body;
+      const width = Math.ceil(Math.max(
+        Number(root.clientWidth) || 0,
+        Number(body.clientWidth) || 0
+      ));
+      const height = Math.ceil(Math.max(
+        Number(root.clientHeight) || 0,
+        Number(root.scrollHeight) || 0,
+        Number(body.clientHeight) || 0,
+        Number(body.scrollHeight) || 0
+      ));
+      if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+        finishPDFExport();
+        return {ok: false, error: 'The rendered page has an invalid size'};
+      }
+      return {ok: true, width, height};
+    } catch (error) {
+      finishPDFExport();
+      return {
+        ok: false,
+        error: error && error.message ? error.message : String(error || 'PDF preparation failed')
+      };
+    }
+  }
+
+  function finishPDFExport() {
+    document.body.classList.remove('mdv-exporting');
+  }
+
+  async function waitForPendingImages(timeoutMilliseconds) {
+    const pendingImages = Array.from(article.querySelectorAll('img'))
+      .filter((image) => !image.complete);
+    if (pendingImages.length === 0) return;
+
+    const settled = Promise.allSettled(pendingImages.map((image) => new Promise((resolve) => {
+      image.addEventListener('load', resolve, {once: true});
+      image.addEventListener('error', resolve, {once: true});
+    })));
+    let timeout;
+    const timedOut = new Promise((resolve) => {
+      timeout = setTimeout(resolve, timeoutMilliseconds);
+    });
+    await Promise.race([settled, timedOut]);
+    clearTimeout(timeout);
+  }
+
+  function waitForExportLayout() {
+    return new Promise((resolve) => {
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(resolve));
+      } else {
+        setTimeout(resolve, 0);
+      }
+    });
+  }
+
   function observeBlocks() {
     if (observer) observer.disconnect();
     const visible = new Map();
@@ -566,7 +648,9 @@
     applyFind,
     selectFindMatch,
     scrollToBlock,
-    scrollToFragment
+    scrollToFragment,
+    preparePDFExport,
+    finishPDFExport
   };
 
   post('loaded', {});
