@@ -64,6 +64,9 @@ struct ContentView: View {
     /// view-local matches the previous OutlineGroup behavior while letting the
     /// whole folder row toggle expansion instead of only its chevron.
     @State private var expandedSidebarDirectories: Set<String> = []
+    /// Explicit navigation can reveal a row even when selection stays on the
+    /// same file (for example, a bookmark in a manually collapsed tree folder).
+    @State private var sidebarRevealRequest = 0
     /// Tracks hover on the collapsed-state edge gutter so the expand
     /// chevron only reveals when the mouse approaches the left edge.
     @State private var edgeGutterHovered = false
@@ -90,6 +93,9 @@ struct ContentView: View {
     }
     @State private var tocSelectedBlock: Int? = nil
     @State private var tocScrollTrigger: Int? = nil
+    /// A one-shot reveal for explicit anchor navigation, independent of the
+    /// heading highlight that follows ordinary article scrolling.
+    @State private var tocRevealRequest: (id: UUID, path: String, heading: Int)?
     /// Pins the clicked TOC row while WebKit's smooth scroll emits intermediate
     /// top-block updates. Without this, a paragraph block can immediately
     /// replace the clicked heading and make the selection appear to flicker.
@@ -596,6 +602,7 @@ struct ContentView: View {
                 )
                 pendingPostLoadAnchor = nil
                 pendingAnchorBlock = resolved
+                requestTOCReveal(forAnchor: resolved)
                 anchorClaimed = true
             }
             // Cross-document fragment scroll, deferred until headings exist.
@@ -860,6 +867,9 @@ struct ContentView: View {
                 revealSelectedSidebarDocument(using: proxy)
             }
             .onChange(of: sidebarDisplayMode) { _, _ in
+                revealSelectedSidebarDocument(using: proxy)
+            }
+            .onChange(of: sidebarRevealRequest) { _, _ in
                 revealSelectedSidebarDocument(using: proxy)
             }
         }
@@ -2699,14 +2709,23 @@ struct ContentView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 1) {
-                        ForEach(filteredTocHeadings) { heading in
-                            tocRow(heading)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 1) {
+                            ForEach(filteredTocHeadings) { heading in
+                                tocRow(heading)
+                                    .id(heading.blockIndex)
+                            }
                         }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
+                    .onAppear {
+                        revealRequestedTOCHeading(using: proxy)
+                    }
+                    .onChange(of: tocRevealRequest?.id) { _, _ in
+                        revealRequestedTOCHeading(using: proxy)
+                    }
                 }
             }
         }
@@ -3076,6 +3095,28 @@ struct ContentView: View {
     /// paragraph is nearest the top edge.
     private func tocHeadingBlock(forVisibleBlock blockIndex: Int) -> Int? {
         tocHeadings.last(where: { $0.blockIndex <= blockIndex })?.blockIndex
+    }
+
+    private func requestTOCReveal(forAnchor blockIndex: Int) {
+        guard let path = selectedEntry?.path,
+              let heading = tocHeadingBlock(forVisibleBlock: blockIndex) else {
+            tocRevealRequest = nil
+            return
+        }
+        closeTocSearch()
+        tocRevealRequest = (UUID(), path, heading)
+    }
+
+    private func revealRequestedTOCHeading(using proxy: ScrollViewProxy) {
+        guard let request = tocRevealRequest else { return }
+        // Let a newly loaded document or cleared heading filter lay out first.
+        DispatchQueue.main.async {
+            guard tocRevealRequest?.id == request.id,
+                  selectedEntry?.path == request.path,
+                  filteredTocHeadings.contains(where: { $0.blockIndex == request.heading }) else { return }
+            proxy.scrollTo(request.heading, anchor: .center)
+            tocRevealRequest = nil
+        }
     }
 
     private func navigateFromTOC(to blockIndex: Int) {
@@ -4019,12 +4060,18 @@ struct ContentView: View {
     /// and by the ⌘0 placeholder. If `path` matches the currently-loaded file
     /// we skip the reload and just scroll.
     private func jumpTo(path: String, blockIndex: Int, fingerprint: String) {
-        guard wiki.contains(path: path) else {
+        guard wiki.contains(path: path),
+              let document = wiki.document(path: path),
+              FileManager.default.isReadableFile(atPath: document.path) else {
+            bookmarkNavInProgress = false
             NSSound.beep()
             return
         }
-        let url = URL(fileURLWithPath: path)
-        if selectedEntry?.path == path && !rawMarkdown.isEmpty {
+        closeSidebarSearch()
+        sidebarRevealRequest &+= 1
+        if selectedEntry?.path == document.path {
+            // No selection change will arrive to clear the navigation flag.
+            bookmarkNavInProgress = false
             // Same file; resolve the anchor against the current document and scroll.
             let resolved = resolveBookmarkAnchor(
                 blocks: blocks,
@@ -4032,11 +4079,13 @@ struct ContentView: View {
                 fingerprint: fingerprint
             )
             pendingAnchorBlock = resolved
+            requestTOCReveal(forAnchor: resolved)
         } else {
-            // Different file. Stash the anchor; loadFile will trigger a
-            // rawMarkdown change, after which we resolve and scroll.
+            // Select within the active wiki. loadFile opens a new wiki rooted
+            // at the file's parent, dropping sibling folders and navigation history.
+            // The selection handler loads the document and resolves this anchor.
             pendingPostLoadAnchor = (blockIndex, fingerprint)
-            loadFile(url)
+            selectDocument(path: document.path)
         }
     }
 

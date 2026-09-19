@@ -173,6 +173,18 @@ Each bookmark stores:
 - block index;
 - block fingerprint.
 
+Bookmark and placeholder jumps select an existing `WikiDocument` within the
+active root instead of using the external-file opening path, which replaces
+the root with the file's parent directory. This preserves the full document
+list, bookmark scope, search index, and navigation history. Jumps close wiki
+search and increment an explicit sidebar reveal request so even a same-file
+jump expands collapsed ancestors and scrolls the selected row into view.
+After resolving the block anchor, the jump also requests a table-of-contents
+reveal for its nearest preceding heading and clears the heading filter. A
+`ScrollViewReader` scrolls to that heading after layout, with a document path
+and request ID guard against stale navigation. This handles repeated same-file
+jumps without coupling TOC scrolling to layout-driven visible-block state.
+
 The block fingerprint is generated from normalized block text. It lets the app
 relocate bookmarks after small edits that shift block indices.
 

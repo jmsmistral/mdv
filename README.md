@@ -48,6 +48,10 @@ generated `.app` bundle for local development without installing into
   outside the image.
 - Keep bookmarks scoped to the currently opened wiki directory.
 - Navigate bookmarks with `Command-1` through `Command-5`.
+- Bookmark jumps keep the full wiki open, clear wiki search, and reveal the
+  selected file in either sidebar layout, expanding its parent folders in tree mode.
+- Bookmark jumps also reveal the containing heading in the table of contents,
+  clearing its heading filter when needed.
 - Track per-file scroll position and restore it when returning to a document.
 - Navigate backward and forward with `Command-H` / `Command-L` or the toolbar
   chevrons beside the filename. `Command-H` is reserved for navigation in mdv;

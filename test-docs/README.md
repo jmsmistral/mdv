@@ -48,7 +48,19 @@ history sidebar with the rest.
 3. **TOC** — ⌥⌘0. Search the headings via the spyglass.
 4. **Live reload** — open one of these files in your editor of choice
    (File → Edit → Choose Editor…), save it, watch the viewer update.
-5. **Bookmarks** — ⌘D in any block adds a bookmark. ⌘1–⌘9 jumps.
+5. **Bookmarks** — ⌘D in any block adds a bookmark. ⌘1–⌘5 jumps.
+   With this directory open as the wiki, bookmark a block in
+   `math/apdx-adr-definition.md`, then open `code.md` and use the bookmark's
+   shortcut. Check that the anchor is restored, all root files remain in the
+   sidebar, and Back returns to `code.md`. Repeat in flat and tree layouts;
+   tree mode should expand `math` and highlight the bookmarked file. Collapse
+   `math` while that file remains selected and repeat the shortcut: its row
+   should reappear. Also try from wiki search, by clicking the bookmark, and
+   with a placeholder (⇧⌘0 to set, ⌘0 to jump).
+   For a long TOC, bookmark a paragraph near the bottom of `toc-stress.md`,
+   scroll the TOC to the top, and jump back to the bookmark. Its containing
+   heading should scroll into view, including on repeated same-file jumps
+   and when a heading filter previously hid it.
 6. **Images** — see [images.md](images.md). The relative one should
    render; the broken reference should show a "image not found"
    placeholder.
