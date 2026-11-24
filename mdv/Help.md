@@ -80,6 +80,9 @@ Every program eventually evolves bookmarks. We did not fight it.
   folder icon, or name to expand or collapse it. Your choice survives restart.
   The active document is scrolled into view; tree mode opens its parent folders
   whenever needed so its selected row remains visible.
+  Right-click a file in either layout or in wiki search results. Choose **Copy**
+  to paste the file into a Finder folder or **Copy path** to copy its full path
+  as text.
 - **TOC** — h1/h2/h3 headings, click to jump. Toggle from the toolbar.
 - **History** — every file you have opened, ever, until you swipe one left and tap delete. Survives restart.
 

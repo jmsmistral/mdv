@@ -21,6 +21,9 @@ generated `.app` bundle for local development without installing into
   expandable directory tree. Directory disclosure can be toggled from the
   chevron, folder icon, or directory name; the chosen layout persists across
   app launches.
+- Right-click a file in the flat list, directory tree, or wiki search results.
+  Choose **Copy** to paste the file into Finder or **Copy path** to copy its
+  absolute path as plain text.
 - Restore the last opened wiki directory and selected document on launch.
 - Reveal the restored or newly selected document in the sidebar; tree mode
   automatically opens its parent directories so the selected row is visible.

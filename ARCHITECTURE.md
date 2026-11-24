@@ -88,6 +88,11 @@ icon, name, and remaining row width a single disclosure target. The toolbar
 toggle's choice is stored in `UserDefaults`, while disclosure expansion is
 view-local.
 
+File rows in both layouts and in wiki search results share their Finder and
+clipboard actions in `ContentView`. **Copy** writes the clicked file's URL
+to `NSPasteboard.general` as an `NSURL` for file transfers. **Copy path**
+writes its absolute path as plain text.
+
 The sidebar list is wrapped in `ScrollViewReader`. When a document is restored,
 selected through navigation, or revealed after switching sidebar modes,
 `ContentView` scrolls its tagged row into view. In tree mode it first derives

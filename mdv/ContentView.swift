@@ -853,7 +853,7 @@ struct ContentView: View {
                             .id(document.path)
                             .tag(document)
                             .contextMenu {
-                                revealInFinderButton(for: document)
+                                sidebarFileActions(for: document.path)
                             }
                     }
                 }
@@ -946,7 +946,7 @@ struct ContentView: View {
             .tag(document)
             .help(document.relativePath)
             .contextMenu {
-                revealInFinderButton(for: document)
+                sidebarFileActions(for: document.path)
             }
         } else {
             let isExpanded = expandedSidebarDirectories.contains(node.id)
@@ -986,9 +986,26 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private func revealInFinderButton(for document: WikiDocument) -> some View {
+    private func sidebarFileActions(for path: String) -> some View {
+        let fileURL = URL(fileURLWithPath: path)
         Button("Reveal in Finder") {
-            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: document.path)])
+            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
+        }
+        Button("Copy") {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory),
+                  !isDirectory.boolValue else {
+                NSSound.beep()
+                return
+            }
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.writeObjects([fileURL as NSURL])
+        }
+        Button("Copy path") {
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.setString(path, forType: .string)
         }
     }
 
@@ -1072,9 +1089,7 @@ struct ContentView: View {
                                     .id(hit.id)
                                     .contextMenu {
                                         Button("Open") { openHit(hit) }
-                                        Button("Reveal in Finder") {
-                                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: hit.path)])
-                                        }
+                                        sidebarFileActions(for: hit.path)
                                     }
                             }
                         }
