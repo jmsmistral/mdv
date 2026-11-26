@@ -88,7 +88,11 @@ Every program eventually evolves bookmarks. We did not fight it.
 
 ## Themes
 
-A frustrated, untalented graphic designer (the author) could not resist letting two LLMs argue with him about typography. The result is several themes. Click the palette in the toolbar to open the theme editor: select a theme from the top section and edit its colors below with a live preview. Press **Escape** to close an open color picker. **Selected text** controls the foreground on active wiki-file, table-of-contents, and bookmark rows. Press **Save** to persist changes; leaving a changed draft asks whether to save or discard it. **+** creates a theme from the standard defaults, the duplicate button clones the selected theme, and the trash button deletes custom themes after confirmation. Built-in themes can be reset, but not deleted.
+A frustrated, untalented graphic designer (the author) could not resist letting two LLMs argue with him about typography. The result is several themes. Click the palette in the toolbar to open the theme editor. Built-in themes are read-only. To make one your own, select it and click **Duplicate** beside **+**. The copy is selected under **Custom themes**. Use **+** to start from the standard defaults.
+
+Edit a custom theme’s colors below the list to preview them live. Under **Navigation & selection**, **Accent** sets the selected file’s background and **Selected text** sets its filename and icon color. These colors also apply to selected table-of-contents and bookmark rows. **Shared surfaces & text** controls the palette used across the window and article. **Article accents** covers headings, links, strong text, and blockquotes.
+
+Press **Escape** to close an open color picker and **Save** to keep changes. Leaving a changed draft asks whether to save or discard it. The trash button deletes the selected custom theme after confirmation.
 
 ## Editor integration
 

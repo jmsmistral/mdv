@@ -26,6 +26,13 @@ struct mdvApp: App {
     @AppStorage("mdv_sidebar_collapsed") private var sidebarCollapsed: Bool = false
 
     init() {
+        // AppKit and WebKit choose their scrollbar style when the first views are created.
+        // Keep the override local to this launch and preserve other launch arguments.
+        let defaults = UserDefaults.standard
+        var arguments = defaults.volatileDomain(forName: UserDefaults.argumentDomain)
+        arguments["AppleShowScrollBars"] = "WhenScrolling"
+        defaults.setVolatileDomain(arguments, forName: UserDefaults.argumentDomain)
+
         // Register bundled reading fonts into the process-local font
         // space before any view hierarchy resolves a custom font name. Done
         // once at App init so SwiftUI and WebKit can resolve custom font names.

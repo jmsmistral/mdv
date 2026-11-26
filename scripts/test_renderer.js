@@ -325,7 +325,7 @@ async function finish() {
   );
   assert.match(
     rendererCSS,
-    /body\.mdv-exporting \.mdv-block\.mdv-find-current[\s\S]*background:\s*transparent/s,
+    /body\.mdv-exporting \.mdv-mark\s*\{[^}]*background:\s*transparent/s,
     "PDF styling must omit transient find highlighting"
   );
 

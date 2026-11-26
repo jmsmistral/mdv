@@ -547,9 +547,6 @@
       mark.replaceWith(text);
       text.parentNode?.normalize();
     });
-    article.querySelectorAll('.mdv-find-hit,.mdv-find-current').forEach((block) => {
-      block.classList.remove('mdv-find-hit', 'mdv-find-current');
-    });
   }
 
   function highlightTextNode(node, query) {
@@ -578,15 +575,10 @@
 
   function selectFindMatch(index, shouldScroll = true) {
     article.querySelectorAll('.mdv-mark-current').forEach((mark) => mark.classList.remove('mdv-mark-current'));
-    article.querySelectorAll('.mdv-find-current').forEach((block) => block.classList.remove('mdv-find-current'));
-    article.querySelectorAll('.mdv-find-hit').forEach((block) => block.classList.remove('mdv-find-hit'));
     const marks = Array.from(article.querySelectorAll('mark.mdv-mark'));
     const mark = marks[index] || marks[0];
-    article.querySelectorAll('.mdv-block:has(mark.mdv-mark)').forEach((block) => block.classList.add('mdv-find-hit'));
     if (mark) {
       mark.classList.add('mdv-mark-current');
-      const block = mark.closest('.mdv-block');
-      block?.classList.add('mdv-find-current');
       if (shouldScroll) mark.scrollIntoView({block: 'center', behavior: 'smooth'});
     }
   }

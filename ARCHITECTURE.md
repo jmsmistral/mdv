@@ -134,6 +134,12 @@ There are two search modes:
 - Document find: local matching in the currently rendered Markdown document.
 - Wiki search: SQLite FTS5 search across files in the active wiki directory.
 
+The renderer wraps each document-find match in a `mark` and gives the active
+match the `mdv-mark-current` class. In prose, CSS paints the fill and edge on
+each wrapped fragment of the mark. Fenced code uses a two-pixel ring on the
+enclosing `pre` when it contains a match. These paint effects preserve text
+wrapping and block spacing. PDF export suppresses both highlights.
+
 Wiki search results include the filename, a snippet, and the path. Opening a hit
 selects the document, loads it, and activates document find using the same query
 so the matched content is visible in context.
@@ -197,6 +203,10 @@ relocate bookmarks after small edits that shift block indices.
 `ContentView`, not `BookmarksManager`.
 
 ## Scroll Restoration
+
+`mdvApp.init` sets `AppleShowScrollBars` to `WhenScrolling` in the process's
+volatile argument domain before creating any views. AppKit lists, SwiftUI
+scroll views, and WebKit use native overlay scrollbars that fade after scrolling.
 
 Scroll positions are stored per file in the `scroll_positions` table. A saved
 position includes:
@@ -400,9 +410,16 @@ inspector, so only one right panel is displayed at a time; closing it restores
 the document inspector when that inspector was already enabled. The editor has
 a radio-style catalog and live controls for the theme name, light/dark
 appearance, primary document colors, sidebar tint, and tint opacity.
-The `Selected text` control is applied to the active wiki file and search result,
-plus active table-of-contents, bookmark, and placeholder rows; each built-in
-palette supplies a contrast-aware default for its accent color.
+Theme Details groups colors under Navigation & selection, Shared surfaces & text,
+and Article accents. Both wiki list layouts keep native list selection for keyboard
+navigation and context menus. The selected file draws the theme's accent behind
+its selected-text color even while another pane has focus. Search results, active
+table-of-contents entries, bookmarks, and placeholders use the same color pair.
+
+`ControlFeedback.swift` provides local hover feedback for app buttons, file rows,
+and editor controls. The overlay follows the light or dark appearance, respects
+Reduce Motion, and ignores pointer events. Native menus and dialogs use macOS
+interaction feedback. The fenced-block copy button uses the renderer's theme colors.
 While the theme editor is visible, a local AppKit key monitor intercepts Escape
 only when the shared `NSColorPanel` is open. It closes that floating panel and
 otherwise leaves the app's normal Escape responder chain unchanged.
@@ -414,15 +431,18 @@ switching themes, closing the editor, replacing it with the document inspector,
 or invoking another catalog action first presents Save, Discard, and Cancel
 choices when the draft is dirty.
 
-Built-in definitions remain the immutable catalog defaults. A saved edit writes
-a full palette override that can be reset from the UI. Creating a theme starts
-from the standard High Contrast defaults, while duplicating copies the selected
-theme (or the concrete theme currently resolved by System). Custom themes expose
-a confirmed delete action; the manager rejects deletion for built-ins and falls
-back to High Contrast after deleting the selected custom theme. Custom IDs use a
-UUID so selections remain stable. Overrides and custom definitions are encoded
-as RGBA-based JSON under `mdv_theme_definitions`; the active ID continues to use
-`mdv_theme_id`.
+The catalog displays System, the read-only palettes in `MDVTheme.all`, and a
+separate Custom themes section. The catalog header holds Create and Duplicate.
+Create starts from High Contrast. Duplicate selects a new editable copy of
+the selected palette, using the current macOS palette for System. The details
+controls and Save are enabled for editing custom themes only. Deleting a
+custom theme requires confirmation and returns selection to High Contrast.
+
+Custom palettes have UUID-based IDs and are stored as RGBA JSON under
+`mdv_theme_definitions`. When older preferences contain a built-in override,
+`ThemeManager` moves its saved palette into a custom theme and updates
+`mdv_theme_id` if that override was selected. The built-in row displays the
+original palette. Subsequent launches reuse the custom ID.
 
 `MarkdownWebView` separates document render identity from theme identity.
 Palette-only edits call `renderer.updateTheme(...)` to update CSS variables
@@ -545,7 +565,7 @@ Important persisted locations and keys:
 - Smart typography: `mdv_smart_typography`.
 - Remote images: `mdv_load_remote_images`.
 - Active theme: `mdv_theme_id`.
-- Custom themes and built-in overrides: `mdv_theme_definitions`.
+- Custom themes: `mdv_theme_definitions`.
 - Sidebar collapse state: `mdv_sidebar_collapsed`.
 - Sidebar document layout: `mdv_sidebar_display_mode` (`flat` or `tree`).
 - Bookmark pane layout: `mdv_bookmarks_height`,

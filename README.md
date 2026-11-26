@@ -25,6 +25,9 @@ generated `.app` bundle for local development without installing into
   Choose **Copy** to paste the file into Finder or **Copy path** to copy its
   absolute path as plain text.
 - Restore the last opened wiki directory and selected document on launch.
+- The selected file uses the theme's accent background and selected-text color
+  in both sidebar layouts, including while focus is in the article. Buttons and
+  clickable rows show a subtle hover highlight suited to the active appearance.
 - Reveal the restored or newly selected document in the sidebar; tree mode
   automatically opens its parent directories so the selected row is visible.
 - Refresh the wiki manually when files are added, removed, or renamed.
@@ -38,6 +41,9 @@ generated `.app` bundle for local development without installing into
   `Control-N` / `Control-P` to move through matches inside the opened file.
 - Render Markdown with tables, links, blockquotes, code blocks, images, and
   math notation.
+- Find highlights matching phrases in prose with a soft amber background that
+  follows wrapped text. A brighter fill and fine outline identify the active
+  phrase. Matching fenced code blocks have an even outline around the code box.
 - Copy any fenced block's original source from a GitHub-style control that
   appears on hover and briefly changes to a green check after copying.
 - Open relative Markdown links inside the current wiki directly in mdv, with an
@@ -56,6 +62,9 @@ generated `.app` bundle for local development without installing into
 - Bookmark jumps also reveal the containing heading in the table of contents,
   clearing its heading filter when needed.
 - Track per-file scroll position and restore it when returning to a document.
+- Scrollbars in the sidebars, theme editor, and article appear while scrolling
+  and fade when scrolling stops. Wide article content uses the same behavior
+  when scrolled horizontally.
 - Navigate backward and forward with `Command-H` / `Command-L` or the toolbar
   chevrons beside the filename. `Command-H` is reserved for navigation in mdv;
   Hide remains available from the application menu without that shortcut.
@@ -67,11 +76,13 @@ generated `.app` bundle for local development without installing into
   fields and return keyboard focus to the rendered article.
 - Give the rendered article keyboard focus automatically when it first opens.
 - Watch the current file for disk changes and reload it automatically.
-- Select, edit, create, clone, and delete custom color themes from a live-preview
-  theme inspector. Theme edits are saved explicitly, with a save/discard prompt
-  before leaving an edited draft; saved overrides and custom themes persist. The
-  palette also controls the foreground used on selected sidebar and inspector
-  rows, and Escape closes an open color picker.
+- Choose a read-only built-in theme or edit a palette in **Custom themes**.
+  In the theme inspector, **+** creates a new theme and **Duplicate** beside it
+  creates and selects an editable copy of the selected palette. Changes preview
+  live. **Save** keeps them, and leaving an edited draft offers Save or Discard.
+  **Navigation & selection** groups the accent, selected text, and sidebar
+  tint. **Shared surfaces & text** and **Article accents** group the remaining
+  colors by where they appear. Escape closes an open color picker.
 - Support persistent font overrides, zoom, table-of-contents navigation, and
   optional remote image loading.
 - Export the active wiki page from the toolbar as a single continuous PDF page

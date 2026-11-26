@@ -152,14 +152,6 @@ body {
   background: color-mix(in srgb, var(--mdv-accent) 7%, transparent);
 }
 
-.mdv-block.mdv-find-hit {
-  background: rgba(255, 220, 70, 0.12);
-}
-
-.mdv-block.mdv-find-current {
-  background: rgba(255, 220, 70, 0.35);
-}
-
 .mdv-mark {
   background: var(--mdv-find);
   border-radius: 2px;
@@ -167,6 +159,23 @@ body {
 
 .mdv-mark-current {
   background: var(--mdv-find-current);
+}
+
+/* Paint beyond the glyphs without adding padding that could rewrap a line. */
+body:not(.mdv-exporting) .mdv-mark:not(.mdv-fenced-block *) {
+  --match-fill: color-mix(in srgb, #edbb50 24%, var(--mdv-bg));
+  color: inherit;
+  background: var(--match-fill);
+  border-radius: 0.2em;
+  box-shadow: 0 0 0 1px var(--match-fill);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+body:not(.mdv-exporting) .mdv-mark-current:not(.mdv-fenced-block *) {
+  --match-fill: color-mix(in srgb, #f1c35e 80%, var(--mdv-bg));
+  color: #281f0d;
+  box-shadow: 0 0 0 1px var(--match-fill), 0 0 0 2px #b38a3c;
 }
 
 h1,
@@ -240,6 +249,14 @@ pre code {
 
 .mdv-fenced-block > pre {
   padding-right: 50px;
+}
+
+body:not(.mdv-exporting) .mdv-fenced-block > pre:has(.mdv-mark) {
+  box-shadow: 0 0 0 2px var(--mdv-find);
+}
+
+body:not(.mdv-exporting) .mdv-fenced-block > pre:has(.mdv-mark-current) {
+  box-shadow: 0 0 0 2px var(--mdv-find-current);
 }
 
 .mdv-copy-button {
@@ -320,15 +337,11 @@ body.mdv-exporting .mdv-copy-button {
 }
 
 body.mdv-exporting .mdv-block.mdv-hover,
-body.mdv-exporting .mdv-block.mdv-find-hit,
-body.mdv-exporting .mdv-block.mdv-find-current,
-body.mdv-exporting .mdv-mark,
-body.mdv-exporting .mdv-mark-current {
+body.mdv-exporting .mdv-mark {
   background: transparent !important;
 }
 
-body.mdv-exporting .mdv-mark,
-body.mdv-exporting .mdv-mark-current {
+body.mdv-exporting .mdv-mark {
   color: inherit !important;
 }
 

@@ -809,15 +809,15 @@ extension MDVTheme {
 
 // MARK: - ThemeManager
 
-/// Codable representation of a user-created theme or an override to a built-in
-/// theme. `Color` itself is not Codable, so palette values are stored as RGBA
+/// Persisted custom palette. Older records can also represent built-in
+/// overrides. `Color` itself is not Codable, so palette values are stored as RGBA
 /// integers and rebuilt into concrete sRGB colors on launch.
 private struct StoredTheme: Codable {
-    let id: String
+    var id: String
     var name: String
     var isDark: Bool
-    let isCustom: Bool
-    let baseThemeID: String?
+    var isCustom: Bool
+    var baseThemeID: String?
 
     var background: UInt32
     var secondaryBackground: UInt32
@@ -836,11 +836,11 @@ private struct StoredTheme: Codable {
     /// Optional so theme records saved before this field existed still decode.
     var selectedText: UInt32?
 
-    init(theme: MDVTheme, isCustom: Bool, baseThemeID: String?) {
+    init(theme: MDVTheme, baseThemeID: String?) {
         id = theme.id
         name = theme.name
         self.isDark = theme.isDark
-        self.isCustom = isCustom
+        self.isCustom = true
         self.baseThemeID = baseThemeID
         background = theme.background.rgbaValue
         secondaryBackground = theme.secondaryBackground.rgbaValue
@@ -859,8 +859,8 @@ private struct StoredTheme: Codable {
         selectedText = theme.selectedText.rgbaValue
     }
 
-    func applying(to base: MDVTheme) -> MDVTheme {
-        var theme = base
+    var theme: MDVTheme {
+        var theme = MDVTheme.byID(baseThemeID ?? MDVTheme.default.id)
         theme.id = id
         theme.name = name
         theme.isDark = isDark
@@ -899,8 +899,8 @@ private extension Color {
 }
 
 /// Owns the active theme, the editable theme catalog, and typography choices.
-/// The selected ID remains an `@AppStorage` preference; custom themes and
-/// built-in overrides are encoded as JSON in `UserDefaults`.
+/// The selected ID is an `@AppStorage` preference. Custom themes are encoded
+/// as JSON in `UserDefaults`.
 final class ThemeManager: ObservableObject {
     /// Sentinel selection meaning "follow the system appearance". Resolves
     /// to High Contrast in light mode, Twilight in dark.
@@ -920,7 +920,8 @@ final class ThemeManager: ObservableObject {
     @Published private(set) var selectedID: String = MDVTheme.default.id
     @Published private(set) var selectedFontID: String = MDVFontOption.themeDefaultID
     @Published private(set) var current: MDVTheme = .default
-    @Published private(set) var availableThemes: [MDVTheme] = MDVTheme.all
+    @Published private(set) var customThemes: [MDVTheme] = []
+    private var availableThemes: [MDVTheme] { MDVTheme.all + customThemes }
 
     /// Persistent zoom multiplier applied on top of the active theme's
     /// `baseFontSize`. 1.0 = theme default. Stepped via `zoomIn` /
@@ -942,7 +943,8 @@ final class ThemeManager: ObservableObject {
 
     init() {
         storedThemes = Self.loadStoredThemes()
-        availableThemes = Self.buildCatalog(from: storedThemes)
+        migrateBuiltInOverrides()
+        customThemes = storedThemes.map(\.theme)
 
         let initialThemeID: String
         if storedID == Self.systemID || availableThemes.contains(where: { $0.id == storedID }) {
@@ -1017,8 +1019,7 @@ final class ThemeManager: ObservableObject {
         return MDVFontOption.byID(selectedFontID)?.name ?? themeDefaultFontName
     }
 
-    /// The concrete catalog entry being edited. System is synthetic and has no
-    /// editable entry of its own because it can resolve to either light or dark.
+    /// System resolves dynamically and has no concrete catalog entry of its own.
     var selectedTheme: MDVTheme? {
         guard selectedID != Self.systemID else { return nil }
         return availableThemes.first { $0.id == selectedID }
@@ -1029,44 +1030,29 @@ final class ThemeManager: ObservableObject {
     }
 
     var selectedThemeIsCustom: Bool {
-        storedThemes.first(where: { $0.id == selectedID })?.isCustom == true
+        customThemes.contains { $0.id == selectedID }
     }
 
-    func isCustomTheme(_ id: String) -> Bool {
-        storedThemes.first(where: { $0.id == id })?.isCustom == true
-    }
-
-    func isBuiltInThemeModified(_ id: String) -> Bool {
-        storedThemes.contains { $0.id == id && !$0.isCustom }
-    }
-
-    var selectedBuiltInIsModified: Bool {
-        isBuiltInThemeModified(selectedID)
+    var selectedThemeToDuplicate: MDVTheme? {
+        selectedID == Self.systemID ? systemResolvedTheme : selectedTheme
     }
 
     /// Shows an editor draft immediately without changing the saved catalog.
     func previewTheme(_ theme: MDVTheme) {
-        guard selectedID != Self.systemID, theme.id == selectedID else { return }
+        guard selectedThemeIsCustom, theme.id == selectedID else { return }
         previewedTheme = theme
         current = resolve(theme: theme, fontID: selectedFontID)
     }
 
     /// Commits an editor draft to the catalog and UserDefaults.
     func saveTheme(_ theme: MDVTheme) {
-        guard selectedID != Self.systemID, theme.id == selectedID else { return }
-        let isBuiltIn = MDVTheme.all.contains { $0.id == theme.id }
-        let existing = storedThemes.first { $0.id == theme.id }
-        let baseID = existing?.baseThemeID ?? (isBuiltIn ? theme.id : MDVTheme.default.id)
-        let stored = StoredTheme(
+        guard theme.id == selectedID,
+              let index = storedThemes.firstIndex(where: { $0.id == selectedID })
+        else { return }
+        storedThemes[index] = StoredTheme(
             theme: theme,
-            isCustom: !isBuiltIn,
-            baseThemeID: baseID
+            baseThemeID: storedThemes[index].baseThemeID
         )
-        if let storedIndex = storedThemes.firstIndex(where: { $0.id == theme.id }) {
-            storedThemes[storedIndex] = stored
-        } else {
-            storedThemes.append(stored)
-        }
         previewedTheme = nil
         persistAndRefreshCatalog()
     }
@@ -1087,7 +1073,6 @@ final class ThemeManager: ObservableObject {
         theme.name = uniqueName(startingWith: "New Theme")
         storedThemes.append(StoredTheme(
             theme: theme,
-            isCustom: true,
             baseThemeID: MDVTheme.default.id
         ))
         persistAndRefreshCatalog()
@@ -1095,13 +1080,11 @@ final class ThemeManager: ObservableObject {
         return theme.id
     }
 
-    /// Duplicates the selected theme, including any unsaved-in-source built-in
-    /// overrides. When System is selected, the currently resolved light/dark
-    /// theme is used as the clone source.
+    /// System supplies the concrete palette for the current macOS appearance.
     @discardableResult
-    func cloneSelectedTheme() -> String {
+    func cloneSelectedTheme() -> String? {
+        guard let source = selectedThemeToDuplicate else { return nil }
         previewedTheme = nil
-        let source = selectedTheme ?? current
         var clone = source
         clone.id = "custom-\(UUID().uuidString.lowercased())"
         clone.name = uniqueName(startingWith: "\(source.name) Copy")
@@ -1111,21 +1094,11 @@ final class ThemeManager: ObservableObject {
             ?? (MDVTheme.all.contains(where: { $0.id == source.id }) ? source.id : MDVTheme.default.id)
         storedThemes.append(StoredTheme(
             theme: clone,
-            isCustom: true,
             baseThemeID: baseID
         ))
         persistAndRefreshCatalog()
         setSelection(clone.id)
         return clone.id
-    }
-
-    /// Removes the saved override for a built-in theme. Custom themes do not
-    /// have a catalog default and therefore cannot be reset this way.
-    func resetSelectedBuiltInTheme() {
-        guard selectedBuiltInIsModified else { return }
-        previewedTheme = nil
-        storedThemes.removeAll { $0.id == selectedID && !$0.isCustom }
-        persistAndRefreshCatalog()
     }
 
     /// Deletes the selected custom theme and falls back to the default built-in
@@ -1204,7 +1177,7 @@ final class ThemeManager: ObservableObject {
     }
 
     private func uniqueName(startingWith base: String) -> String {
-        let existing = Set(availableThemes.map { $0.name.lowercased() })
+        let existing = Set((MDVTheme.all.map(\.name) + storedThemes.map(\.name)).map { $0.lowercased() })
         guard existing.contains(base.lowercased()) else { return base }
         var suffix = 2
         while existing.contains("\(base) \(suffix)".lowercased()) {
@@ -1214,11 +1187,15 @@ final class ThemeManager: ObservableObject {
     }
 
     private func persistAndRefreshCatalog() {
+        persistStoredThemes()
+        customThemes = storedThemes.map(\.theme)
+        current = resolve(id: selectedID, fontID: selectedFontID)
+    }
+
+    private func persistStoredThemes() {
         if let data = try? JSONEncoder().encode(storedThemes) {
             UserDefaults.standard.set(data, forKey: Self.storedThemesKey)
         }
-        availableThemes = Self.buildCatalog(from: storedThemes)
-        current = resolve(id: selectedID, fontID: selectedFontID)
     }
 
     private static func loadStoredThemes() -> [StoredTheme] {
@@ -1234,19 +1211,21 @@ final class ThemeManager: ObservableObject {
         }
     }
 
-    private static func buildCatalog(from storedThemes: [StoredTheme]) -> [MDVTheme] {
-        var overrides: [String: StoredTheme] = [:]
-        for stored in storedThemes where !stored.isCustom {
-            overrides[stored.id] = stored
+    private func migrateBuiltInOverrides() {
+        let indices = storedThemes.indices.filter { !storedThemes[$0].isCustom }
+        guard !indices.isEmpty else { return }
+        for index in indices {
+            let builtIn = MDVTheme.byID(storedThemes[index].id)
+            var copy = storedThemes[index]
+            copy.id = "custom-\(UUID().uuidString.lowercased())"
+            copy.isCustom = true
+            copy.baseThemeID = builtIn.id
+            if copy.name == builtIn.name {
+                copy.name = uniqueName(startingWith: "\(builtIn.name) Copy")
+            }
+            storedThemes[index] = copy
+            if storedID == builtIn.id { storedID = copy.id }
         }
-        let builtIns = MDVTheme.all.map { theme in
-            overrides[theme.id]?.applying(to: theme) ?? theme
-        }
-        let custom = storedThemes.compactMap { stored -> MDVTheme? in
-            guard stored.isCustom else { return nil }
-            let base = MDVTheme.byID(stored.baseThemeID ?? MDVTheme.default.id)
-            return stored.applying(to: base)
-        }
-        return builtIns + custom
+        persistStoredThemes()
     }
 }
