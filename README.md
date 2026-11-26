@@ -21,6 +21,8 @@ generated `.app` bundle for local development without installing into
   expandable directory tree. Directory disclosure can be toggled from the
   chevron, folder icon, or directory name; the chosen layout persists across
   app launches.
+- Hover over the wiki sidebar divider for the left–right resize cursor. Drag
+  to change the sidebar width, or click the chevron near the top to collapse it.
 - Right-click a file in the flat list, directory tree, or wiki search results.
   Choose **Copy** to paste the file into Finder or **Copy path** to copy its
   absolute path as plain text.

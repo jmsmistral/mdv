@@ -400,6 +400,7 @@ struct ContentView: View {
     }
 
 
+    private let sidebarDividerWidth: CGFloat = 16
     private let minSidebarWidth: CGFloat = 180
     private let maxSidebarWidth: CGFloat = 400
 
@@ -655,7 +656,7 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            paneTracker.sidebarRightEdge = sidebarCollapsed ? 0 : (sidebarWidth + 8) // include drag handle width
+            paneTracker.sidebarRightEdge = sidebarCollapsed ? 0 : sidebarWidth + sidebarDividerWidth
             paneTracker.install()
             keyMonitor.install(onEscape: { handleEscapeShortcut() })
             if let url = initialURL {
@@ -690,7 +691,7 @@ struct ContentView: View {
         }
         .onChange(of: sidebarWidth) { newValue in
             if !sidebarCollapsed {
-                paneTracker.sidebarRightEdge = newValue + 8
+                paneTracker.sidebarRightEdge = newValue + sidebarDividerWidth
             }
         }
         .onChange(of: imagePreview != nil) { isOpen in
@@ -1715,34 +1716,24 @@ struct ContentView: View {
 
     private var dragHandle: some View {
         ZStack {
-            Color.clear
-                .frame(width: 8)
-                .contentShape(Rectangle())
             Rectangle()
                 .fill(dragHandleHovered ? themes.current.accent.opacity(0.5) : themes.current.divider)
                 .frame(width: dragHandleHovered ? 2 : 1)
                 .animation(.easeInOut(duration: 0.15), value: dragHandleHovered)
 
-            // Hover-revealed collapse affordance: a small chevron-left button
-            // that fades in only while the mouse is over the divider area.
-            // The Button consumes its own click before the surrounding
-            // DragGesture sees it, so drag-to-resize and click-to-collapse
-            // coexist on the same 8pt strip without a mode toggle.
+            PaneResizeHandle(axis: .horizontal, extent: sidebarWidth) { proposed in
+                sidebarWidth = min(max(proposed, minSidebarWidth), maxSidebarWidth)
+            }
+
+            // The chevron sits above the resize surface and handles its own clicks.
             collapseChevron(direction: .left, visible: dragHandleHovered) {
                 toggleSidebar()
             }
         }
+        .frame(width: sidebarDividerWidth)
         .onHover { inside in
             dragHandleHovered = inside
         }
-        .cursor(.resizeLeftRight)
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    let newWidth = sidebarWidth + value.translation.width
-                    sidebarWidth = min(max(newWidth, minSidebarWidth), maxSidebarWidth)
-                }
-        )
     }
 
     /// Thin (6pt) hot zone painted on the left edge while the sidebar is
@@ -1810,7 +1801,7 @@ struct ContentView: View {
         // Pane tracker classifies clicks by x-coord against the right edge
         // of the sidebar (drag handle included). Collapsed → 0 means every
         // click routes to the viewer pane, so ⌘F lands in the in-doc find.
-        paneTracker.sidebarRightEdge = sidebarCollapsed ? 0 : (sidebarWidth + 8)
+        paneTracker.sidebarRightEdge = sidebarCollapsed ? 0 : sidebarWidth + sidebarDividerWidth
     }
 
     // MARK: - Markdown View
@@ -2662,7 +2653,7 @@ struct ContentView: View {
 
                 if bookmarksExpandedRaw {
                     bookmarksContent
-                        .frame(height: clampedBookmarksHeight(total: geo.size.height))
+                        .frame(height: clampedBookmarksHeight(CGFloat(bookmarksHeight), total: geo.size.height))
                 }
             }
         }
@@ -2671,41 +2662,32 @@ struct ContentView: View {
         .tint(themes.current.accent)
     }
 
-    private func clampedBookmarksHeight(total: CGFloat) -> CGFloat {
+    private func clampedBookmarksHeight(_ proposed: CGFloat, total: CGFloat) -> CGFloat {
         let header: CGFloat = 32
         let minToc: CGFloat = 80
         let minBookmarks: CGFloat = 120
         let maxBookmarks = max(minBookmarks, total - minToc - header - 8)
-        return min(max(CGFloat(bookmarksHeight), minBookmarks), maxBookmarks)
+        return min(max(proposed, minBookmarks), maxBookmarks)
     }
 
     private func inspectorDivider(totalHeight: CGFloat) -> some View {
         ZStack {
-            // 12pt-tall transparent hit-target so the divider is comfortably grabbable.
-            // The visible 1pt rule is centered inside it.
-            Color.clear
-                .frame(height: 12)
-                .contentShape(Rectangle())
             Rectangle()
                 .fill(bookmarksDividerHovered ? themes.current.accent.opacity(0.5) : themes.current.divider)
                 .frame(height: bookmarksDividerHovered ? 2 : 1)
                 .animation(.easeInOut(duration: 0.15), value: bookmarksDividerHovered)
+
+            PaneResizeHandle(
+                axis: .vertical,
+                extent: clampedBookmarksHeight(CGFloat(bookmarksHeight), total: totalHeight)
+            ) { proposed in
+                bookmarksHeight = Double(clampedBookmarksHeight(proposed, total: totalHeight))
+            }
         }
+        .frame(height: 12)
         .onHover { inside in
             bookmarksDividerHovered = inside
         }
-        .cursor(.resizeUpDown)
-        .gesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    let header: CGFloat = 32
-                    let minToc: CGFloat = 80
-                    let minBookmarks: CGFloat = 120
-                    let maxBookmarks = max(minBookmarks, totalHeight - minToc - header - 8)
-                    let proposed = CGFloat(bookmarksHeight) - value.translation.height
-                    bookmarksHeight = Double(min(max(proposed, minBookmarks), maxBookmarks))
-                }
-        )
     }
 
     private var tocPane: some View {
@@ -4628,59 +4610,52 @@ struct WindowAccessor: NSViewRepresentable {
     }
 }
 
-// MARK: - Cursor rect
+// MARK: - Pane resizing
 
-private extension View {
-    func cursor(_ cursor: NSCursor) -> some View {
-        overlay(CursorRect(cursor: cursor).allowsHitTesting(false))
-    }
-}
+/// The view that receives the drag also owns its AppKit cursor rectangle.
+private struct PaneResizeHandle: NSViewRepresentable {
+    let axis: Axis
+    let extent: CGFloat
+    let resize: (CGFloat) -> Void
 
-private struct CursorRect: NSViewRepresentable {
-    let cursor: NSCursor
+    func makeNSView(context: Context) -> HandleView { HandleView(self) }
 
-    func makeNSView(context: Context) -> CursorRectView {
-        CursorRectView(cursor: cursor)
-    }
+    func updateNSView(_ view: HandleView, context: Context) { view.handle = self }
 
-    func updateNSView(_ nsView: CursorRectView, context: Context) {
-        nsView.cursor = cursor
-    }
-}
+    final class HandleView: NSView {
+        var handle: PaneResizeHandle
+        private var startPosition: CGFloat = 0
+        private var startExtent: CGFloat = 0
 
-private final class CursorRectView: NSView {
-    var cursor: NSCursor {
-        didSet {
-            window?.invalidateCursorRects(for: self)
+        init(_ handle: PaneResizeHandle) {
+            self.handle = handle
+            super.init(frame: .zero)
         }
-    }
 
-    init(cursor: NSCursor) {
-        self.cursor = cursor
-        super.init(frame: .zero)
-    }
+        required init?(coder: NSCoder) { nil }
 
-    required init?(coder: NSCoder) {
-        self.cursor = .arrow
-        super.init(coder: coder)
-    }
+        private var resizeCursor: NSCursor {
+            handle.axis == .horizontal ? .resizeLeftRight : .resizeUpDown
+        }
 
-    override func resetCursorRects() {
-        addCursorRect(bounds, cursor: cursor)
-    }
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            addCursorRect(visibleRect, cursor: resizeCursor)
+        }
 
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        window?.invalidateCursorRects(for: self)
-    }
+        private func position(_ event: NSEvent) -> CGFloat {
+            let point = event.locationInWindow
+            return handle.axis == .horizontal ? point.x : point.y
+        }
 
-    override func setFrameSize(_ newSize: NSSize) {
-        super.setFrameSize(newSize)
-        window?.invalidateCursorRects(for: self)
-    }
+        override func mouseDown(with event: NSEvent) {
+            startPosition = position(event)
+            startExtent = handle.extent
+        }
 
-    override func hitTest(_ point: NSPoint) -> NSView? {
-        nil
+        override func mouseDragged(with event: NSEvent) {
+            handle.resize(startExtent + (position(event) - startPosition))
+        }
     }
 }
 

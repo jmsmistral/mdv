@@ -88,6 +88,10 @@ icon, name, and remaining row width a single disclosure target. The toolbar
 toggle's choice is stored in `UserDefaults`, while disclosure expansion is
 view-local.
 
+Each draggable pane divider uses an AppKit view to register the resize cursor
+and measure pointer movement in window coordinates from the start of the drag.
+The wiki sidebar's collapse button sits above that view.
+
 File rows in both layouts and in wiki search results share their Finder and
 clipboard actions in `ContentView`. **Copy** writes the clicked file's URL
 to `NSPasteboard.general` as an `NSURL` for file transfers. **Copy path**
