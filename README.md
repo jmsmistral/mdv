@@ -11,7 +11,7 @@ local images, math notation, syntax highlighting, bookmarks, themes, and a
 generated `.app` bundle for local development without installing into
 `/Applications`.
 
-![mdv screenshot](MDV-SCREEN.png)
+![mdv showing a tide chart from the sample Coastal Atlas wiki in Standard Erin Dark with ET Book, flanked by the file tree, page outline, and bookmarks](MDV-SCREEN.png)
 
 ## Features
 
