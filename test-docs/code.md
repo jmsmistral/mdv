@@ -1,8 +1,8 @@
 # Code Highlighting Tour
 
-One block per bundled tree-sitter grammar. Switch between Charcoal
-(GitHub Dark palette), Solarized Dark, and Phosphor (monochrome amber)
-to compare how each palette assigns colors to the same tokens.
+Compare how Highlight.js colors the same code in a light theme and a dark
+theme. Hover over a block and copy it to check that the original source
+and indentation survive.
 
 ## Bash
 
@@ -231,16 +231,16 @@ fn main() {
 
 ```toml
 [package]
-name        = "mdv"
+name        = "wiki-index"
 version     = "0.2.0"
 authors     = ["Josh Vanderberg <jvanderberg@gmail.com>"]
-description = "A native macOS Markdown viewer."
+description = "A command-line indexer for a Markdown wiki."
 license     = "MIT"
 edition     = "2024"
 
 [dependencies]
-swift-markdown-ui  = { version = "2.4", features = ["full"] }
-SwiftTreeSitter    = { version = "0.25" }
+serde      = { version = "1", features = ["derive"] }
+serde_json = { version = "1" }
 
 [features]
 default = ["images", "live-reload"]
@@ -248,8 +248,8 @@ images       = []
 live-reload  = []
 
 [[bin]]
-name = "mdv"
-path = "src/main.swift"
+name = "wiki-index"
+path = "src/main.rs"
 ```
 
 ## YAML

@@ -1,5 +1,7 @@
 # CODEVIEW — making code blocks awesome
 
+> Historical design notes for the original native code-block renderer. The current WebKit implementation is described in [ARCHITECTURE.md](../ARCHITECTURE.md#code-blocks).
+
 The viewer renders prose well. Code blocks are the obvious laggard: they're a monospaced grey-fill rectangle and nothing else. Half the markdown people read in 2026 is technical; this is the highest-leverage refinement still on the table.
 
 This doc is the full menu — everything we could plausibly do — followed by a recommended path through it. Source of truth is `mdv/ThemeManager.swift` (`.codeBlock` builder, around line 233) and `mdv/ContentView.swift` (per-block render, around line 706).

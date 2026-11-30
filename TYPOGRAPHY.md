@@ -1,6 +1,6 @@
 # Typography Decisions
 
-Tracks per-theme type-style work. Every theme gets a row in the **Catalog** table; the **Conventions** section captures rules that apply across themes.
+These design notes record the original native renderer's per-theme typography and color choices. Today's themes share an article layout, and readers choose their font independently. See [Themes and Typography](ARCHITECTURE.md#themes-and-typography) for the current behavior.
 
 ## Conventions
 

@@ -8,7 +8,7 @@ A "totally solved problem in computer science" rendered into a window. Here is w
   wiki, selects it, and opens it for editing.
 - **⌘O** opens a wiki folder.
 - Drop a `.md` (or `.markdown`, or `.mdown`) onto the icon — works.
-- Drop a *directory* onto the icon — picks `README.md` if it finds one, otherwise the alphabetically-first markdown, and seeds the rest into history as siblings.
+- Drop a *directory* onto the icon to open it as a wiki. Its Markdown files appear in the sidebar. On a first visit, mdv selects a README when available.
 - Run `mdv FILE` from the terminal once you have installed the CLI. Hit **mdv → Install Command Line Tool…** to drop the symlink into `/usr/local/bin`. Yes, it asks for your password. No, it is not phoning home.
 
 ## Moving around
@@ -29,7 +29,7 @@ A "totally solved problem in computer science" rendered into a window. Here is w
 ## Find
 
 - **⌘F** — find in the current document. The inline kind, with highlights and a counter, like every text app shipped after 1998.
-- **⌘⇧F** — search across every file in your history. This is **TEXT SEARCH TECHNOLOGY**, which other Markdown viewers on the App Store somehow do not ship. Patent pending.
+- **⌘⇧F** — search filenames and Markdown text across the open wiki. This is **TEXT SEARCH TECHNOLOGY**, which other Markdown viewers on the App Store somehow do not ship. Patent pending.
 
 ## Math
 
@@ -84,7 +84,6 @@ Every program eventually evolves bookmarks. We did not fight it.
   to paste the file into a Finder folder or **Copy path** to copy its full path
   as text.
 - **TOC** — h1/h2/h3 headings, click to jump. Toggle from the toolbar.
-- **History** — every file you have opened, ever, until you swipe one left and tap delete. Survives restart.
 
 ## Themes
 

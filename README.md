@@ -261,7 +261,8 @@ The app uses:
 - WebKit for the rendered Markdown article surface.
 - Bundled MathJax 3 for math typesetting.
 - Bundled `markdown-it`, DOMPurify, Highlight.js, and Mermaid for Markdown,
-  HTML sanitization, syntax highlighting, and diagrams.
+  HTML sanitization, fenced code highlighting, and diagrams. Code blocks use
+  the bundled GitHub light or dark stylesheet to match the active appearance.
 - Bundled Besley, Alegreya, and ET Book fonts for the article renderer.
 - SQLite3 and FTS5 for persistent search, bookmarks, and scroll positions.
 

@@ -1,38 +1,30 @@
 # mdv Test Docs
 
 Sample documents for exercising mdv's rendering paths and themes.
-Open this directory with `mdv test-docs/` (or `make run` and drag the
-folder onto the window) — mdv loads README first and seeds the
-history sidebar with the rest.
+Open this directory with `mdv test-docs/`, or use ⌘O to choose it in
+mdv. The wiki sidebar lists the fixtures.
 
 ## What's here
 
 - [syntax.md](syntax.md) — every CommonMark + GFM construct mdv
   knows how to render: paragraphs, emphasis, links, lists, tables,
   task lists, blockquotes, footnotes, horizontal rules, escaping
-- [code.md](code.md) — fenced code blocks for **every bundled
-  tree-sitter grammar** (bash, c, go, javascript, python, ruby,
-  rust, toml, yaml). Use this to verify the syntax highlighter and
-  the per-theme code palette, plus the hover-to-copy control.
+- [code.md](code.md) — fenced code samples in nine languages for checking
+  syntax highlighting in light and dark appearances and copying original source.
 - [tables.md](tables.md) — alignment, long cells, narrow cells, the
   full GFM table corner cases
-- [images.md](images.md) — relative paths, absolute paths, missing
-  references, and a couple of inline data: URIs. Verifies the
-  `LocalImageProvider`.
+- [images.md](images.md) — relative paths, remote images, missing
+  references, and inline data URIs.
 - [links.md](links.md) — every link shape: md-to-md (navigates
   in-app), URL (opens in browser), mailto, fragment, broken refs.
-  Verifies the `OpenURLAction` interception.
-- [prose.md](prose.md) — long-form text designed for the reading
-  themes (Sevilla, Solarized Light). Try toggling between Sevilla
-  and Charcoal to see typography hierarchies.
+- [prose.md](prose.md) — long-form text for comparing reading fonts,
+  checking line wrapping, and searching across paragraphs.
 - [toc-stress.md](toc-stress.md) — many headings at every level so
   you can exercise the TOC pane, the spyglass-collapse search, and
   the "On this page" affordances.
 - [thematic-break.md](thematic-break.md) — every CommonMark
   thematic-break variant (`---`, `----`, `* * *`, `_ _ _`, `- - -`,
-  setext H2) plus inline dash sequences that must *not* become rules.
-  Useful for verifying thematic-break rendering with View → Smart
-  Typography on and off.
+  setext H2) plus inline dash sequences that must remain literal.
 - [math-and-code.md](math-and-code.md) — multiline display math mixed with
   `text`, `python`, and unknown-language fences, including TeX-like strings
   that must remain literal inside code.
@@ -42,9 +34,8 @@ history sidebar with the rest.
 1. **Themes** — flip through the palette menu in the toolbar. Sidebar,
    inspector, drag handles, title bar, and traffic-light buttons should
    all swap with the document body.
-2. **Find** — ⌘F. Matches inside paragraphs/headings/lists should be
-   highlighted character-by-character (yellow). The current match's
-   block is brighter.
+2. **Find** — ⌘F. Matching phrases in prose should have an amber highlight.
+   The current match has a brighter fill and a fine outline.
 3. **TOC** — ⌥⌘0. Search the headings via the spyglass.
 4. **Live reload** — open one of these files in your editor of choice
    (File → Edit → Choose Editor…), save it, watch the viewer update.
@@ -61,9 +52,8 @@ history sidebar with the rest.
    scroll the TOC to the top, and jump back to the bookmark. Its containing
    heading should scroll into view, including on repeated same-file jumps
    and when a heading filter previously hid it.
-6. **Images** — see [images.md](images.md). The relative one should
-   render; the broken reference should show a "image not found"
-   placeholder.
+6. **Images** — see [images.md](images.md). Local examples should load,
+   and the missing reference should leave the rest of the page readable.
 7. **Math + code** — see [math-and-code.md](math-and-code.md). All three
    display formulas should typeset while every fenced block remains code.
 8. **Copy fenced blocks** — hover any fence in [code.md](code.md). A copy icon

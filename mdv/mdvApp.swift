@@ -8,12 +8,6 @@ struct mdvApp: App {
     @StateObject private var themes = ThemeManager()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
-    /// User preference: SmartyPants-style typography on prose. Default on.
-    /// Effective state is `userSmartTypography && themes.current.smartTypographyAllowed`
-    /// — themes whose aesthetic argues against curling punctuation ignore the
-    /// preference.
-    @AppStorage("mdv_smart_typography") private var userSmartTypography: Bool = true
-
     /// Persistent toggle for fetching remote (`http(s)`) images. Default
     /// off; lifted into App scope so the View menu Toggle can bind to it
     /// without a notification round-trip.
@@ -117,14 +111,6 @@ struct mdvApp: App {
                 }
                 .keyboardShortcut("l", modifiers: .command)
             }
-            // View menu addition: Smart Typography toggle. Sits in the
-            // SwiftUI-generated View menu (CommandGroup(after: .toolbar)).
-            // The toggle persists user intent; the *effective* state is
-            // ANDed with the current theme's `smartTypographyAllowed`
-            // flag. When the active theme blocks smart typography we
-            // disable the menu item and append "(off for this theme)"
-            // so the user understands why their preference isn't taking
-            // effect — instead of silently ignoring it.
             CommandGroup(after: .toolbar) {
                 Button(sidebarCollapsed ? "Show Sidebar" : "Hide Sidebar") {
                     NotificationCenter.default.post(name: .toggleSidebar, object: nil)
@@ -146,13 +132,6 @@ struct mdvApp: App {
                 Button("Actual Size") { themes.resetZoom() }
                     .disabled(themes.fontScale == 1.0)
                 Divider()
-                Toggle(
-                    themes.current.smartTypographyAllowed
-                        ? "Smart Typography"
-                        : "Smart Typography (off for this theme)",
-                    isOn: $userSmartTypography
-                )
-                .disabled(!themes.current.smartTypographyAllowed)
                 Toggle("Load Remote Images", isOn: $loadRemoteImages)
             }
             CommandGroup(replacing: .help) {
@@ -224,7 +203,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 extension Notification.Name {
     static let createMarkdownFile = Notification.Name("createMarkdownFile")
     static let openFile = Notification.Name("openFile")
-    static let openFileInNewWindow = Notification.Name("openFileInNewWindow")
     static let openURLInWindow = Notification.Name("openURLInWindow")
     static let findInDocument = Notification.Name("findInDocument")
     static let searchHistory = Notification.Name("searchHistory")

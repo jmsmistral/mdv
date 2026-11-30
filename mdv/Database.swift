@@ -28,7 +28,6 @@ final class Database {
         let path: String
         let title: String
         let sortOrder: Int
-        let createdAt: Date
         /// Index of the block that was at the top of the viewport when bookmarked.
         let blockIndex: Int
         /// First ~80 characters of that block, normalized. Lets us re-locate the
@@ -59,12 +58,7 @@ final class Database {
         // is internally serialized: macOS ships libsqlite3 in multi-thread
         // mode (`sqlite3_threadsafe()` returns 2), under which a single
         // connection may NOT be used concurrently from multiple threads.
-        // We hit that pattern at startup — HistoryManager.init runs
-        // `Database.shared.reindex(...)` on the bg queue while
-        // BookmarksManager.init runs `loadBookmarks()` and the first file
-        // load runs `loadScrollPosition(...)` on main. Without the mutex,
-        // overlapping `sqlite3_step` calls can SIGSEGV in the pager,
-        // return SQLITE_MISUSE silently, or corrupt the DB file.
+        // Background wiki indexing and main-thread bookmark/scroll requests share this connection.
         let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX
         if sqlite3_open_v2(url.path, &db, flags, nil) != SQLITE_OK {
             NSLog("[mdv] failed to open db at %@", url.path)
@@ -235,7 +229,7 @@ final class Database {
         var stmt: OpaquePointer?
         defer { sqlite3_finalize(stmt) }
         guard sqlite3_prepare_v2(db,
-            "SELECT id, path, title, sort_order, created_at, block_index, block_fingerprint FROM bookmarks ORDER BY sort_order, created_at;",
+            "SELECT id, path, title, sort_order, block_index, block_fingerprint FROM bookmarks ORDER BY sort_order, created_at;",
             -1, &stmt, nil) == SQLITE_OK else { return [] }
 
         var rows: [BookmarkRow] = []
@@ -244,13 +238,11 @@ final class Database {
             let path  = String(cString: sqlite3_column_text(stmt, 1))
             let title = String(cString: sqlite3_column_text(stmt, 2))
             let order = Int(sqlite3_column_int64(stmt, 3))
-            let created = TimeInterval(sqlite3_column_int64(stmt, 4))
-            let blockIdx = Int(sqlite3_column_int64(stmt, 5))
-            let fp = sqlite3_column_text(stmt, 6).map { String(cString: $0) } ?? ""
+            let blockIdx = Int(sqlite3_column_int64(stmt, 4))
+            let fp = sqlite3_column_text(stmt, 5).map { String(cString: $0) } ?? ""
             rows.append(BookmarkRow(
                 id: id, path: path, title: title,
                 sortOrder: order,
-                createdAt: Date(timeIntervalSince1970: created),
                 blockIndex: blockIdx,
                 blockFingerprint: fp
             ))
@@ -286,7 +278,6 @@ final class Database {
         return BookmarkRow(
             id: id, path: path, title: title,
             sortOrder: sortOrder,
-            createdAt: Date(timeIntervalSince1970: TimeInterval(now)),
             blockIndex: blockIndex,
             blockFingerprint: blockFingerprint
         )
@@ -366,31 +357,7 @@ final class Database {
         _ = sqlite3_step(stmt)
     }
 
-    func clearScrollPosition(path: String) {
-        guard let db = db else { return }
-        var stmt: OpaquePointer?
-        defer { sqlite3_finalize(stmt) }
-        if sqlite3_prepare_v2(db, "DELETE FROM scroll_positions WHERE path = ?;", -1, &stmt, nil) == SQLITE_OK {
-            sqlite3_bind_text(stmt, 1, path, -1, SQLITE_TRANSIENT)
-            _ = sqlite3_step(stmt)
-        }
-    }
-
     // MARK: - Indexing
-
-    /// Index or refresh a file. Skips work if the on-disk mtime matches what we already stored.
-    func indexFile(at path: String) {
-        queue.async { [weak self] in
-            self?._indexFile(at: path)
-        }
-    }
-
-    /// Re-index every path in `paths` in the background. Mtime-aware.
-    func reindex(paths: [String]) {
-        queue.async { [weak self] in
-            for p in paths { self?._indexFile(at: p) }
-        }
-    }
 
     /// Replace the searchable article corpus with the active wiki's files.
     /// Scroll positions and bookmarks are intentionally left alone; only the
@@ -403,30 +370,13 @@ final class Database {
             }
             sqlite3_exec(db, "DELETE FROM articles;", nil, nil, nil)
             for path in paths {
-                self._indexFile(at: path)
+                self.indexFile(at: path)
             }
             DispatchQueue.main.async { completion?() }
         }
     }
 
-    func removeFile(at path: String) {
-        queue.async { [weak self] in
-            guard let self, let db = self.db else { return }
-            for sql in [
-                "DELETE FROM articles WHERE path = ?;",
-                "DELETE FROM scroll_positions WHERE path = ?;",
-            ] {
-                var stmt: OpaquePointer?
-                if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
-                    sqlite3_bind_text(stmt, 1, path, -1, SQLITE_TRANSIENT)
-                    _ = sqlite3_step(stmt)
-                }
-                sqlite3_finalize(stmt)
-            }
-        }
-    }
-
-    private func _indexFile(at path: String) {
+    private func indexFile(at path: String) {
         guard let db = db else { return }
         let url = URL(fileURLWithPath: path)
         guard

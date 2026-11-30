@@ -15,7 +15,6 @@ struct Bookmark: Identifiable, Hashable {
     let path: String
     var title: String
     var sortOrder: Int
-    let createdAt: Date
     let blockIndex: Int
     let blockFingerprint: String
     var fileExists: Bool
@@ -52,7 +51,6 @@ final class BookmarksManager: ObservableObject {
                 path: row.path,
                 title: row.title,
                 sortOrder: row.sortOrder,
-                createdAt: row.createdAt,
                 blockIndex: row.blockIndex,
                 blockFingerprint: row.blockFingerprint,
                 fileExists: FileManager.default.fileExists(atPath: row.path)
@@ -65,22 +63,6 @@ final class BookmarksManager: ObservableObject {
         guard let rootPath else { return false }
         let standardized = URL(fileURLWithPath: path).standardizedFileURL.path
         return standardized == rootPath || standardized.hasPrefix(rootPath + "/")
-    }
-
-    func contains(id: Int64) -> Bool {
-        bookmarks.contains { $0.id == id }
-    }
-
-    func contains(path: String) -> Bool {
-        isInScope(path: path)
-    }
-
-    func localBookmarkCount() -> Int {
-        bookmarks.count
-    }
-
-    func refreshScope() {
-        reload()
     }
 
     func refreshFileExistence() {
@@ -112,7 +94,6 @@ final class BookmarksManager: ObservableObject {
             path: row.path,
             title: row.title,
             sortOrder: row.sortOrder,
-            createdAt: row.createdAt,
             blockIndex: row.blockIndex,
             blockFingerprint: row.blockFingerprint,
             fileExists: FileManager.default.fileExists(atPath: row.path)
@@ -124,11 +105,6 @@ final class BookmarksManager: ObservableObject {
     func remove(id: Int64) {
         Database.shared.removeBookmark(id: id)
         bookmarks.removeAll { $0.id == id }
-        renormalizeSortOrders()
-    }
-
-    func move(from source: IndexSet, to destination: Int) {
-        bookmarks.move(fromOffsets: source, toOffset: destination)
         renormalizeSortOrders()
     }
 

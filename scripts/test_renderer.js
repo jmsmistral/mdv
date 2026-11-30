@@ -207,7 +207,6 @@ context.mdvRenderer.render({
     "~~~unknown-language\n$still_not_math$\n~~~",
     "```math\nx^2 + y^2 = z^2\n```",
   ],
-  markdown: "",
   theme: {
     background: "#ffffff",
     text: "#111111",
@@ -222,8 +221,6 @@ context.mdvRenderer.render({
     secondaryBackground: "#f6f8fa",
     accent: "#1d6fe0",
     baseFontSize: 17,
-    articleHorizontalPadding: 48,
-    articleMaxWidth: 920,
     isDark: false,
   },
   fontScale: 1,

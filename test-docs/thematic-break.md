@@ -45,13 +45,13 @@ This is a regular paragraph after it.
 
 ---
 
-## Smart typography near rules
+## Inline dashes near rules
 
-This paragraph contains an em-dash via `---`: word --- word.
+Three hyphens inside a paragraph: word --- word.
 
-And here a range via `--`: 2020--2025.
+Two hyphens inside a range: 2020--2025.
 
-These transformations should work as usual; only horizontal rules should render as lines, not text.
+The inline hyphens should remain visible as typed.
 
 ---
 

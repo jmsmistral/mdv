@@ -163,13 +163,11 @@ Backslash before a special character keeps it literal:
 
 ## HTML passthrough
 
-Standard CommonMark allows raw HTML, though mdv (via MarkdownUI)
-strips most of it. <kbd>⌘</kbd>+<kbd>F</kbd> is the keyboard shortcut
-to open find — `<kbd>` may or may not survive depending on
-configuration.
+mdv sanitizes raw HTML before displaying it. These keyboard labels
+exercise the `<kbd>` element: <kbd>⌘</kbd>+<kbd>F</kbd> opens find.
 
 ## Edge cases
 
 - Lines with **only** whitespace: see what happens.
-- A long line that should wrap nicely on narrow windows but stay on one line on wide ones, depending on the theme's `articleMaxWidth`. Compare Sevilla (620pt) with Charcoal (920pt) — same paragraph, very different reading rhythm.
+- A long line to compare at different window widths. Keep the same reading font, then switch between Sevilla and Charcoal and check that the line breaks stay in place as the colors change.
 - Unicode: 日本語、한국어、Ελληνικά, العربية (RTL!), 𝕞𝕒𝕥𝕙 𝕓𝕠𝕝𝕕, 🥑 emoji.

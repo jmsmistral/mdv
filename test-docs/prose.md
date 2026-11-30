@@ -1,15 +1,9 @@
 # On Reading Long-Form on a Glowing Rectangle
 
-This document is intentionally text-heavy — the goal is to exercise
-the *reading* themes (Sevilla, Solarized Light) the way they were
-meant to be read, and to give long paragraphs to the search/find
-machinery and the find-hit highlighter.
-
-Try toggling between **Sevilla** and **Charcoal** while reading. The
-typography difference is striking: Sevilla bumps the body to 17pt
-Alegreya with 1.6× leading and caps the column at ~620pt; Charcoal
-goes the opposite direction with 16.5pt SF Pro, 1.46× leading, 920pt
-column, and an operational rather than literary rhythm.
+This essay describes the original reading themes. For today's viewer,
+compare **Sevilla** and **Charcoal** with the same font selected. The
+page should keep its line breaks as the colors change. Switch reading
+fonts in the toolbar and try searching for a phrase that wraps across lines.
 
 ## I.
 

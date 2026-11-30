@@ -1,9 +1,7 @@
 # Link Behavior
 
-mdv intercepts link clicks via `OpenURLAction` so md-to-md
-references navigate inline; everything else falls through to the
-system handler. Each row below documents what *should* happen on
-click — try them.
+Check which links open another wiki page, scroll the current page, or
+open a system application.
 
 ## Markdown links (in-app navigation)
 
@@ -24,13 +22,11 @@ Markdown link with explicit `./` prefix:
 Markdown link with a `.markdown` extension instead of `.md`:
 
 - [Hypothetical .markdown file](./does-not-exist.markdown)
-  → falls through to the system handler since the file doesn't
-  exist; macOS's "no application" dialog will appear.
+  → shows a missing-page notice in mdv.
 
 ## Same-document fragment
 
-These use heading-anchor syntax. Currently mdv passes them through
-to the default handler — fragment navigation isn't implemented yet.
+These should scroll to the named heading. Use Back to return.
 
 - [Jump to "Edge cases" section](#edge-cases)
 - [Jump to "Markdown links" up top](#markdown-links-in-app-navigation)
@@ -41,8 +37,7 @@ to the default handler — fragment navigation isn't implemented yet.
 - HTTP (rare): [example.com](http://example.com)
 - mailto: [Email someone](mailto:nobody@example.com)
 - Custom scheme: [Slack deep link](slack://open)
-  → tries to launch Slack if installed; otherwise the system shows a
-  "no application configured" dialog.
+  → exercises the renderer's URI filtering.
 
 ## Local non-markdown files
 
@@ -56,10 +51,9 @@ for images, default browser for HTML, etc.).
 ## Things that should fail gracefully
 
 - [Broken markdown ref](./not-here.md)
-  → fallthrough to system; the OS will probably try to open mdv on
-  a non-existent path.
+  → shows a missing-page notice in mdv.
 - [Broken absolute path](file:///nope/missing.md)
-  → fallthrough.
+  → exercises the renderer's handling of an explicit file URL.
 - [Empty link]()
   → does nothing useful.
 
@@ -67,12 +61,6 @@ for images, default browser for HTML, etc.).
 
 Inline link with title attribute:
 [hover for tooltip](https://github.com "GitHub homepage").
-
-> **Known gap:** the title attribute (the quoted string) doesn't
-> surface as a hover tooltip. SwiftUI's `Text(AttributedString)` on
-> macOS doesn't render link titles as tooltips, and we'd need to
-> drop the AttributedString inline path for an `NSTextView`-backed
-> renderer to do per-link `.help(...)` regions.
 
 Reference style:
 
@@ -107,11 +95,3 @@ Adjacent links:
 Link with image inside (the standard CommonMark "clickable image"
 pattern):
 [![inline icon](images/icon.png)](https://github.com)
-
-> **Known gap:** MarkdownUI's inline renderer drops images that
-> appear inside other inline contexts (links, emphasis), because
-> SwiftUI `AttributedString` can't embed inline images. Block-level
-> images render fine (see [images.md](images.md)); but
-> `[![alt](src)](url)` collapses to just the link with no visible
-> content. Fixing this would mean splitting inline runs into a
-> Text+Image composition or replacing the renderer entirely.

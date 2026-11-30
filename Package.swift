@@ -16,7 +16,6 @@ let package = Package(
                 "AppIcon.icns",
                 "Help.md",
                 "Fonts",
-                "Grammars",
                 "WebAssets",
             ],
             linkerSettings: [

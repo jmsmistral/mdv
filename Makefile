@@ -16,7 +16,6 @@ ICON_SRC     := MDV.png
 ICON_DST     := mdv/AppIcon.icns
 LSREGISTER   := /System/Library/Frameworks/CoreServices.framework/Versions/Current/Frameworks/LaunchServices.framework/Versions/Current/Support/lsregister
 MIN_MACOS    := 13
-MIN_SWIFT    := 5.9
 
 # ---------------------------------------------------------------------------
 # Release variables

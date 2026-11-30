@@ -1,7 +1,7 @@
 # Tables
 
-GFM table syntax. mdv renders tables via MarkdownUI; alignment, narrow
-cells, wide cells, and inline-formatting inside cells should all work.
+Check column alignment, narrow and wide cells, and inline formatting
+in tables rendered by markdown-it.
 
 ## Basic
 
@@ -23,10 +23,10 @@ cells, wide cells, and inline-formatting inside cells should all work.
 
 | Key | Description |
 |-----|-------------|
-| ⌘O  | Open file. The standard macOS open dialog, scoped to markdown extensions. The history sidebar adds the file once it loads. |
+| ⌘O  | Open a wiki folder. The sidebar lists the Markdown files in the selected folder and its subdirectories. |
 | ⌘F  | Find in document. Spawns the find bar; matches highlight inline. |
 | ⌥⌘0 | Toggle the right inspector (TOC + bookmarks). |
-| ⌘D  | Bookmark the current spot. Subsequent ⌘D toggles it off. |
+| ⌘D  | Bookmark the current spot in the wiki. |
 | ⌘E  | Edit current file in your chosen external editor. |
 
 ## Inline formatting in cells
@@ -54,10 +54,8 @@ cells, wide cells, and inline-formatting inside cells should all work.
 
 ## A table that's wider than the column
 
-If your theme has a tight `articleMaxWidth` (Sevilla → 620pt), this
-table will probably overflow horizontally. That's a GFM-renderer
-quirk; tables don't wrap their cells, they just clip or push the
-column.
+Narrow the article until the table overflows, then scroll it horizontally
+and check that the final column is reachable.
 
 | Slim | Slim2 | Long | Wider | Even wider | The widest column has a lot of words in it just to push things |
 |------|-------|------|-------|------------|----------------------------------------------------------------|

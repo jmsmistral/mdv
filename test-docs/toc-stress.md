@@ -25,7 +25,7 @@ spyglass-collapse "Filter headings" search.
 
 #### SwiftPM target graph
 
-#### CGrammars C target
+#### Bundled WebKit assets
 
 #### Bundling shell script
 
@@ -45,7 +45,7 @@ spyglass-collapse "Filter headings" search.
 
 #### Palette catalogue
 
-#### Code palette mapping
+#### Code highlighting appearance
 
 #### Window-level appearance
 
@@ -61,9 +61,9 @@ spyglass-collapse "Filter headings" search.
 
 #### Cmd-G / Shift-Cmd-G navigation
 
-### History
+### Wiki search
 
-#### File-tracked entries
+#### Indexed Markdown files
 
 #### Persistent across launches
 
@@ -71,9 +71,9 @@ spyglass-collapse "Filter headings" search.
 
 ### Bookmarks
 
-#### Per-file bookmarks
+#### Wiki-scoped bookmarks
 
-#### Numbered slots (Cmd-1 … Cmd-9)
+#### Numbered slots (Cmd-1 … Cmd-5)
 
 #### Placeholder slot (Cmd-0)
 
@@ -119,27 +119,27 @@ spyglass-collapse "Filter headings" search.
 
 ### Sevilla
 
-#### Body face: Alegreya
+#### Heading color
 
-#### Column: 620pt
+#### Sidebar tint
 
-#### Code palette: earth tones
+#### Code highlighting in light mode
 
 ### Charcoal
 
-#### Body face: SF Pro
+#### Selected text
 
-#### Column: 920pt
+#### Article background
 
 #### Code palette: GitHub Dark
 
-### Solarized Light
+### Solarium Daylight
 
 #### Background: base3 cream
 
-#### Code palette: canonical Schoonover
+#### Light appearance
 
-### Solarized Dark
+### Solarium Moonlight
 
 ### Phosphor
 
@@ -147,7 +147,7 @@ spyglass-collapse "Filter headings" search.
 
 #### Body color: amber
 
-#### Code: monochrome amber
+#### Dark appearance
 
 ### Twilight
 
@@ -159,7 +159,7 @@ spyglass-collapse "Filter headings" search.
 
 ## Notes
 
-### Limitations
+### Rendered content
 
 #### Math rendering
 
@@ -167,23 +167,23 @@ spyglass-collapse "Filter headings" search.
 
 #### Print to PDF
 
-### Known quirks
+### Layout checks
 
-#### Tables overflow narrow themes
+#### Horizontal scrolling in wide tables
 
-#### Inline highlight strips heading sizing
+#### Find highlights in headings
 
-#### data: URI render uses NSImage(data:)
+#### Embedded data URI images
 
 ## Acknowledgments
 
 ### Open source dependencies
 
-#### swift-markdown-ui
+#### markdown-it
 
-#### SwiftTreeSitter
+#### Highlight.js
 
-#### tree-sitter grammar authors
+#### MathJax
 
 ### Inspiration
 
@@ -195,6 +195,6 @@ spyglass-collapse "Filter headings" search.
 
 ## Closing
 
-This document has roughly 60 headings across H1–H4 levels. The TOC
-should show every one of them with proper indentation. Filter for
-"code" or "palette" to test the case-insensitive search.
+This document has headings across H1–H4 levels. The TOC should list
+the first three levels with appropriate indentation. Filter for
+"theme" or "bookmarks" to test the case-insensitive search.

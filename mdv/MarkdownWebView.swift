@@ -26,7 +26,6 @@ enum MarkdownPDFExportError: LocalizedError {
 }
 
 struct MarkdownWebView: NSViewRepresentable {
-    let markdown: String
     let blocks: [String]
     let theme: MDVTheme
     let fontScale: Double
@@ -38,7 +37,6 @@ struct MarkdownWebView: NSViewRepresentable {
     let currentMatchIndex: Int
     let findScrollNonce: Int
     let scrollTarget: Int?
-    let fragmentTarget: String?
     let focusRequest: Int
     let pdfExportRequest: MarkdownPDFExportRequest?
     let onTopBlockChanged: (Int) -> Void
@@ -101,7 +99,6 @@ struct MarkdownWebView: NSViewRepresentable {
         private var lastThemeKey = ""
         private var lastFindKey = ""
         private var lastScrollTarget: Int?
-        private var lastFragmentTarget: String?
         private var lastFocusRequest: Int?
         private var appliedInitialFocus = false
         private var keyboardMonitor: Any?
@@ -391,23 +388,6 @@ struct MarkdownWebView: NSViewRepresentable {
                     self.logJavaScriptResult(result, error: error, context: "scrollToBlock")
                 }
             }
-            if let fragment = parent.fragmentTarget, fragment != lastFragmentTarget {
-                lastFragmentTarget = fragment
-                guard let data = try? JSONEncoder().encode(fragment),
-                      let json = String(data: data, encoding: .utf8)
-                else { return }
-                webView.evaluateJavaScript("""
-                (() => {
-                  if (!window.mdvRenderer) {
-                    return {ok: false, error: "window.mdvRenderer is not available"};
-                  }
-                  window.mdvRenderer.scrollToFragment(\(json));
-                  return {ok: true};
-                })();
-                """) { result, error in
-                    self.logJavaScriptResult(result, error: error, context: "scrollToFragment")
-                }
-            }
         }
 
         func exportPDFIfNeeded() {
@@ -591,13 +571,10 @@ private extension MarkdownWebView {
 
     var payload: MarkdownWebPayload {
         MarkdownWebPayload(
-            markdown: markdown,
             blocks: blocks,
             theme: webTheme,
             fontScale: fontScale,
-            documentPath: documentPath ?? "",
             documentDir: documentDirectory ?? "",
-            wikiRoot: wikiRoot ?? "",
             loadRemoteImages: loadRemoteImages,
             findQuery: findQuery,
             currentMatchIndex: currentMatchIndex,
@@ -608,12 +585,10 @@ private extension MarkdownWebView {
     var renderKey: String {
         let parts: [String] = [
             documentPath ?? "",
-            String(markdown.hashValue),
+            String(blocks.hashValue),
             theme.id,
             theme.bodyFontFamily.cssFontStack,
             String(Double(theme.baseFontSize)),
-            String(Double(theme.articleHorizontalPadding)),
-            String(Double(theme.articleMaxWidth ?? -1)),
             String(fontScale),
             documentDirectory ?? "",
             wikiRoot ?? "",
@@ -647,13 +622,10 @@ private extension MarkdownWebView {
 }
 
 private struct MarkdownWebPayload: Encodable {
-    let markdown: String
     let blocks: [String]
     let theme: MarkdownWebTheme
     let fontScale: Double
-    let documentPath: String
     let documentDir: String
-    let wikiRoot: String
     let loadRemoteImages: Bool
     let findQuery: String
     let currentMatchIndex: Int
@@ -661,7 +633,6 @@ private struct MarkdownWebPayload: Encodable {
 }
 
 private struct MarkdownWebTheme: Encodable {
-    let id: String
     let isDark: Bool
     let background: String
     let secondaryBackground: String
@@ -676,12 +647,9 @@ private struct MarkdownWebTheme: Encodable {
     let blockquoteBar: String
     let accent: String
     let baseFontSize: Double
-    let articleHorizontalPadding: Double
-    let articleMaxWidth: Double?
     let bodyFontFamily: String
 
     init(theme: MDVTheme) {
-        id = theme.id
         isDark = theme.isDark
         background = theme.background.hexString
         secondaryBackground = theme.secondaryBackground.hexString
@@ -696,8 +664,6 @@ private struct MarkdownWebTheme: Encodable {
         blockquoteBar = theme.blockquoteBar.hexString
         accent = theme.accent.hexString
         baseFontSize = Double(theme.baseFontSize)
-        articleHorizontalPadding = Double(theme.articleHorizontalPadding)
-        articleMaxWidth = theme.articleMaxWidth.map(Double.init)
         bodyFontFamily = theme.bodyFontFamily.cssFontStack
     }
 }

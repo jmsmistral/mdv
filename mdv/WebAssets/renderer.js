@@ -34,7 +34,6 @@
   });
 
   let currentPayload = null;
-  let currentMatches = [];
   let currentQuery = '';
   let currentMatchIndex = 0;
   let observer = null;
@@ -96,12 +95,11 @@
       ? Number(payload.findScrollNonce)
       : null;
     applyTheme(payload.theme || {});
-    article.classList.toggle('align-left', !payload.theme?.articleMaxWidth);
     clearMathState();
     fencedBlockContents.clear();
     nextFencedBlockID = 0;
     lastTopBlock = -1;
-    article.innerHTML = renderBlocks(payload.blocks || splitBlocks(payload.markdown || ''));
+    article.innerHTML = renderBlocks(payload.blocks);
 
     article.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((heading) => {
       if (!heading.id) heading.id = githubSlug(heading.textContent || '');
@@ -368,8 +366,6 @@
     root.style.setProperty('--mdv-accent', theme.accent || '#1d6fe0');
     root.style.setProperty('--mdv-body-font', theme.bodyFontFamily || '-apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif');
     root.style.setProperty('--mdv-font-size', `${Math.round((theme.baseFontSize || 17) * fontScale)}px`);
-    root.style.setProperty('--mdv-article-padding', `${theme.articleHorizontalPadding || 48}px`);
-    root.style.setProperty('--mdv-article-max', theme.articleMaxWidth ? `${theme.articleMaxWidth}px` : '100%');
     document.body.dataset.theme = theme.isDark ? 'dark' : 'light';
     document.getElementById('hl-light').disabled = !!theme.isDark;
     document.getElementById('hl-dark').disabled = !theme.isDark;
@@ -491,12 +487,6 @@
     if (target) target.scrollIntoView({block: 'start', behavior: 'smooth'});
   }
 
-  function scrollToFragment(fragment) {
-    const id = githubSlug(fragment.replace(/^#/, ''));
-    const target = document.getElementById(id);
-    if (target) target.scrollIntoView({block: 'start', behavior: 'smooth'});
-  }
-
   function applyFind(query, selectedIndex = 0, shouldScroll = true) {
     if (shouldScroll && renderInProgress) {
       pendingFindScroll = true;
@@ -505,7 +495,6 @@
     currentMatchIndex = selectedIndex || 0;
     clearFind();
     if (!currentQuery) {
-      currentMatches = [];
       post('matches', {blocks: []});
       return;
     }
@@ -536,7 +525,6 @@
         for (let i = 0; i < count; i += 1) matches.push(blockIndex);
       }
     }
-    currentMatches = matches;
     post('matches', {blocks: matches});
     selectFindMatch(currentMatchIndex, shouldScroll && !renderInProgress);
   }
@@ -573,7 +561,7 @@
     return true;
   }
 
-  function selectFindMatch(index, shouldScroll = true) {
+  function selectFindMatch(index, shouldScroll) {
     article.querySelectorAll('.mdv-mark-current').forEach((mark) => mark.classList.remove('mdv-mark-current'));
     const marks = Array.from(article.querySelectorAll('mark.mdv-mark'));
     const mark = marks[index] || marks[0];
@@ -596,10 +584,6 @@
     } catch {
       return {src: ''};
     }
-  }
-
-  function splitBlocks(markdown) {
-    return markdown.split(/\n{2,}/).filter((block) => block.trim().length > 0);
   }
 
   function ensureTrailingSlash(path) {
@@ -638,9 +622,7 @@
     render,
     updateTheme,
     applyFind,
-    selectFindMatch,
     scrollToBlock,
-    scrollToFragment,
     preparePDFExport,
     finishPDFExport
   };

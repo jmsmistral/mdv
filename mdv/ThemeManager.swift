@@ -50,128 +50,17 @@ struct MDVTheme: Identifiable, Hashable {
     /// Font family for body text, headings, blockquote, etc. Code blocks
     /// always use the system monospace regardless of this setting.
     var bodyFontFamily: MDVFontFamily = .system
-    /// Default body size. SF Pro at 16pt is the macOS body baseline; reading
-    /// themes that bundle a custom face often bump this (Sevilla → 17 to match
-    /// Alegreya's x-height; Charcoal → 16.5 for half-pt SF Pro crispness).
+    /// Baseline article type size before the reading-font adjustment and zoom.
     var baseFontSize: CGFloat = 16
-    /// Extra leading between lines, in em-relative units. 0.30 puts total
-    /// line height at ≈1.5×, which sits in the typography-designer comfort
-    /// zone for both prose and technical reading. Reading themes push to
-    /// 0.45–0.55 for serif body; operational themes can drop to 0.25.
-    var paragraphLineSpacingEm: CGFloat = 0.30
-    /// Horizontal padding around the rendered article when not max-width
-    /// constrained, or when the window is narrower than `articleMaxWidth`.
-    var articleHorizontalPadding: CGFloat = 40
-    /// Max width for the article column; the LazyVStack centers when the
-    /// window is wider. Default 1040pt gives technical notes and equations
-    /// more room while still keeping prose from running edge-to-edge on a
-    /// 27" display. Reading themes go narrower (Sevilla -> 620);
-    /// utility/technical themes can override as needed.
-    var articleMaxWidth: CGFloat? = 1040
-
-    /// Whether SmartyPants-style typography (curly quotes, em/en-dashes,
-    /// ellipsis) is appropriate for this theme. The user-facing toggle is
-    /// AND-ed with this flag — themes that opt out always render straight
-    /// punctuation, regardless of preference. Default `true`. Themes
-    /// where smart punctuation actively works against the aesthetic or
-    /// the audience override to `false`:
-    /// - Phosphor: amber-on-black CRT homage. Smart quotes break the
-    ///   typewriter / terminal vibe.
-    var smartTypographyAllowed: Bool = true
-
-    // MARK: Heading scale
-
-    /// Heading sizes in em units (relative to body). The GitHub-style
-    /// scale (2.0 / 1.5 / 1.25) reads as a "designed document"; we tone it
-    /// down by default and let weight + spacing carry hierarchy. Themes
-    /// can override either way.
-    var h1SizeEm: CGFloat = 1.75
-    var h2SizeEm: CGFloat = 1.4
-    var h3SizeEm: CGFloat = 1.15
-
-    /// Weight applied to h1–h6. Default `.semibold` matches the GitHub-style
-    /// theme while avoiding the blocky feel of full bold headings in longer
-    /// reading sessions.
-    var headingFontWeight: Font.Weight = .semibold
-    /// Weight applied to in-paragraph `**strong**` runs. Default `.semibold`
-    /// matches the GitHub-style theme without overpowering nearby prose.
-    var strongFontWeight: Font.Weight = .semibold
-
-    /// H1 keeps a (per-theme-divider-color) rule for orientation. H2 rules
-    /// stack visually with the H1 rule and produce "designed document" mass;
-    /// off by default. Themes that genuinely want a rule under every
-    /// section break can flip it on.
-    var showH1Rule: Bool = true
-    var showH2Rule: Bool = false
-
-    // MARK: Per-element spacing
-
-    /// Vertical margins around each block, in points. Defaults match
-    /// `Theme.gitHub`'s 24/16. Themes that want a tighter operational
-    /// rhythm (Charcoal) or more generous reading rhythm (Sevilla) can
-    /// override piece-by-piece.
-    var paragraphBottomSpacing: CGFloat = 16
-    var h1TopSpacing: CGFloat = 24
-    var h1BottomSpacing: CGFloat = 16
-    var h2TopSpacing: CGFloat = 24
-    var h2BottomSpacing: CGFloat = 16
-    var h3TopSpacing: CGFloat = 24
-    var h3BottomSpacing: CGFloat = 16
 
     // MARK: Interactive accent
 
-    /// Color for in-viewer interactive affordances that aren't part of the
-    /// markdown rendering itself (bookmark-hover stripe, current-block
-    /// highlight, etc.). Defaults to the system accent so untouched themes
-    /// look native; theme authors can swap in something that doesn't clash
-    /// with the palette (Sevilla → terracotta, Charcoal → muted GitHub blue).
+    /// Used for selection and interactive controls.
     var accent: Color = .accentColor
     /// Foreground used when a sidebar or inspector row is painted with `accent`.
     /// Bright accents need dark text while deep accents need a light
     /// foreground, so this is an independently editable palette slot.
     var selectedText: Color = .white
-
-    // MARK: Code highlighting
-
-    /// Per-theme syntax-highlighting palette. `nil` falls back to a sane
-    /// GitHub-Light / One-Dark default picked off `isDark` — see `resolvedCodePalette`.
-    var codePalette: CodePalette? = nil
-
-    var resolvedCodePalette: CodePalette {
-        codePalette ?? (isDark ? .oneDarkDefault : .githubLightDefault)
-    }
-}
-
-/// Maps tree-sitter capture names to colors. Slots cover the common
-/// `highlights.scm` capture vocabulary (`@keyword`, `@string`, …);
-/// unmapped captures fall back to `plain`.
-struct CodePalette: Hashable {
-    /// Optional override for the code-block background. `nil` means
-    /// inherit `MDVTheme.secondaryBackground`.
-    let background: Color?
-
-    let plain: Color
-    let keyword: Color
-    let string: Color
-    let number: Color
-    let comment: Color
-    let type: Color
-    let function: Color
-    let attribute: Color
-    let variable: Color
-    let constant: Color
-    let operatorColor: Color
-
-    /// Reserved for the line-number gutter (Phase 3).
-    let lineNumber: Color
-    /// Reserved for the find-current-match line tint (Phase 3).
-    let lineHighlight: Color
-
-    /// Reserved for diff blocks (Phase 5).
-    let diffAdd: Color
-    let diffRemove: Color
-    let diffAddBg: Color
-    let diffRemoveBg: Color
 }
 
 struct MDVFontOption: Identifiable, Hashable {
@@ -207,10 +96,6 @@ struct MDVFontOption: Identifiable, Hashable {
         all.first { $0.id == id }
     }
 
-    static func id(for family: MDVFontFamily) -> String? {
-        all.first { $0.family == family }?.id
-    }
-
     static func displayName(for family: MDVFontFamily) -> String {
         if let match = all.first(where: { $0.family == family }) {
             return match.name
@@ -224,274 +109,9 @@ struct MDVFontOption: Identifiable, Hashable {
     }
 }
 
-extension CodePalette {
-    /// GitHub Light syntax — canonical reference for light themes. Used by
-    /// any light theme that doesn't ship its own palette.
-    static let githubLightDefault = CodePalette(
-        background: nil,
-        plain:        Color(rgba: 0x1F2328FF),
-        keyword:      Color(rgba: 0xCF222EFF),  // red
-        string:       Color(rgba: 0x0A3069FF),  // deep blue
-        number:       Color(rgba: 0x0550AEFF),
-        comment:      Color(rgba: 0x6E7781FF),  // grey, italic in render
-        type:         Color(rgba: 0x953800FF),  // orange-brown
-        function:     Color(rgba: 0x8250DFFF),  // purple
-        attribute:    Color(rgba: 0x116329FF),  // green
-        variable:     Color(rgba: 0x1F2328FF),
-        constant:     Color(rgba: 0x0550AEFF),
-        operatorColor:Color(rgba: 0xCF222EFF),
-        lineNumber:   Color(rgba: 0x8C959FFF),
-        lineHighlight:Color(rgba: 0xFFF8C5FF),
-        diffAdd:      Color(rgba: 0x1A7F37FF),
-        diffRemove:   Color(rgba: 0xCF222EFF),
-        diffAddBg:    Color(rgba: 0xDAFBE1FF),
-        diffRemoveBg: Color(rgba: 0xFFEBE9FF)
-    )
-
-    /// One Dark syntax — canonical reference for dark themes.
-    static let oneDarkDefault = CodePalette(
-        background: nil,
-        plain:        Color(rgba: 0xABB2BFFF),
-        keyword:      Color(rgba: 0xC678DDFF),  // purple
-        string:       Color(rgba: 0x98C379FF),  // green
-        number:       Color(rgba: 0xD19A66FF),  // orange
-        comment:      Color(rgba: 0x7F848EFF),
-        type:         Color(rgba: 0xE5C07BFF),  // yellow
-        function:     Color(rgba: 0x61AFEFFF),  // blue
-        attribute:    Color(rgba: 0xD19A66FF),
-        variable:     Color(rgba: 0xE06C75FF),  // soft red
-        constant:     Color(rgba: 0xD19A66FF),
-        operatorColor:Color(rgba: 0xC678DDFF),
-        lineNumber:   Color(rgba: 0x636D83FF),
-        lineHighlight:Color(rgba: 0x3E4451FF),
-        diffAdd:      Color(rgba: 0x98C379FF),
-        diffRemove:   Color(rgba: 0xE06C75FF),
-        diffAddBg:    Color(rgba: 0x1E3A2BFF),
-        diffRemoveBg: Color(rgba: 0x3E1C20FF)
-    )
-
-    /// Sevilla — earth-tone palette tuned for the cream/terracotta reading
-    /// theme. Lower-saturation than GitHub Light so code stops short of
-    /// shouting; the azulejo-blue function color mirrors the theme's link.
-    static let sevillaPalette = CodePalette(
-        background: nil,
-        plain:        Color(rgba: 0x42372CFF),  // = body
-        keyword:      Color(rgba: 0x8C2A1AFF),  // deep terracotta
-        string:       Color(rgba: 0x5C4030FF),  // walnut
-        number:       Color(rgba: 0x7A4A1FFF),  // umber
-        comment:      Color(rgba: 0x968874FF),  // = tertiaryText, italic in render
-        type:         Color(rgba: 0x7B5C3DFF),  // raw umber
-        function:     Color(rgba: 0x2C5F8DFF),  // azulejo blue (= link)
-        attribute:    Color(rgba: 0xB0623EFF),  // terracotta (= accent)
-        variable:     Color(rgba: 0x42372CFF),
-        constant:     Color(rgba: 0x7A4A1FFF),
-        operatorColor:Color(rgba: 0x42372CFF),
-        lineNumber:   Color(rgba: 0xC0B49AFF),
-        lineHighlight:Color(rgba: 0xE6DEC2FF),
-        diffAdd:      Color(rgba: 0x4F7138FF),
-        diffRemove:   Color(rgba: 0x8C2A1AFF),
-        diffAddBg:    Color(rgba: 0xE3E5C9FF),
-        diffRemoveBg: Color(rgba: 0xF0DCD0FF)
-    )
-
-    /// Charcoal — GitHub-Dark-ish palette. Charcoal is the operational
-    /// theme; we want vivid token semantics without compromising Charcoal's
-    /// neutral grey-blue chrome. GitHub Dark's actual published palette
-    /// reads cleanly against Charcoal's `#1B1B21` and stays well clear of
-    /// the muted accent blue used elsewhere in the UI.
-    static let charcoalPalette = CodePalette(
-        background: nil,
-        plain:        Color(rgba: 0xC9D1D9FF),
-        keyword:      Color(rgba: 0xFF7B72FF),  // GitHub Dark coral
-        string:       Color(rgba: 0xA5D6FFFF),  // light blue
-        number:       Color(rgba: 0x79C0FFFF),
-        comment:      Color(rgba: 0x8B949EFF),
-        type:         Color(rgba: 0xFFA657FF),  // orange
-        function:     Color(rgba: 0xD2A8FFFF),  // purple
-        attribute:    Color(rgba: 0x7EE787FF),  // green
-        variable:     Color(rgba: 0xC9D1D9FF),
-        constant:     Color(rgba: 0x79C0FFFF),
-        operatorColor:Color(rgba: 0xFF7B72FF),
-        lineNumber:   Color(rgba: 0x484F58FF),
-        lineHighlight:Color(rgba: 0x2A2F37FF),
-        diffAdd:      Color(rgba: 0x7EE787FF),
-        diffRemove:   Color(rgba: 0xFF7B72FF),
-        diffAddBg:    Color(rgba: 0x0E2B1AFF),
-        diffRemoveBg: Color(rgba: 0x3D1416FF)
-    )
-
-    /// Solarized Light — Ethan Schoonover's canonical accent assignments.
-    /// Green for keywords, cyan for strings, blue for functions, magenta
-    /// for numbers. The palette this theme was made for.
-    static let solarizedLightPalette = CodePalette(
-        background: nil,
-        plain:        Color(rgba: 0x586E75FF),  // base01 (= body)
-        keyword:      Color(rgba: 0x859900FF),  // green
-        string:       Color(rgba: 0x2AA198FF),  // cyan
-        number:       Color(rgba: 0xD33682FF),  // magenta
-        comment:      Color(rgba: 0x93A1A1FF),  // base1
-        type:         Color(rgba: 0xB58900FF),  // yellow
-        function:     Color(rgba: 0x268BD2FF),  // blue
-        attribute:    Color(rgba: 0xCB4B16FF),  // orange (= accent)
-        variable:     Color(rgba: 0x586E75FF),
-        constant:     Color(rgba: 0x6C71C4FF),  // violet
-        operatorColor:Color(rgba: 0x859900FF),
-        lineNumber:   Color(rgba: 0x93A1A1FF),
-        lineHighlight:Color(rgba: 0xEEE8D5FF),  // base2
-        diffAdd:      Color(rgba: 0x859900FF),
-        diffRemove:   Color(rgba: 0xDC322FFF),  // red
-        diffAddBg:    Color(rgba: 0xEAE9CDFF),
-        diffRemoveBg: Color(rgba: 0xF0D8D2FF)
-    )
-
-    /// Solarized Dark — same Solarized accents on the dark base.
-    static let solarizedDarkPalette = CodePalette(
-        background: nil,
-        plain:        Color(rgba: 0x93A1A1FF),  // base1
-        keyword:      Color(rgba: 0x859900FF),
-        string:       Color(rgba: 0x2AA198FF),
-        number:       Color(rgba: 0xD33682FF),
-        comment:      Color(rgba: 0x586E75FF),  // base01 (darker for dark bg)
-        type:         Color(rgba: 0xB58900FF),
-        function:     Color(rgba: 0x268BD2FF),
-        attribute:    Color(rgba: 0xCB4B16FF),
-        variable:     Color(rgba: 0x93A1A1FF),
-        constant:     Color(rgba: 0x6C71C4FF),
-        operatorColor:Color(rgba: 0x859900FF),
-        lineNumber:   Color(rgba: 0x586E75FF),
-        lineHighlight:Color(rgba: 0x073642FF),  // base02
-        diffAdd:      Color(rgba: 0x859900FF),
-        diffRemove:   Color(rgba: 0xDC322FFF),
-        diffAddBg:    Color(rgba: 0x0F2E1AFF),
-        diffRemoveBg: Color(rgba: 0x3A1817FF)
-    )
-
-    /// Phosphor — monochrome amber with brightness-only differentiation.
-    /// CRT vibe: never let green or red sneak in. Tokens read by *weight*
-    /// of brightness, not hue.
-    static let phosphorPalette = CodePalette(
-        background: nil,
-        plain:        Color(rgba: 0xF5F5F5FF),  // = body
-        keyword:      Color(rgba: 0xFFB84DFF),  // bright amber
-        string:       Color(rgba: 0xFFD43BFF),  // yellow (= link)
-        number:       Color(rgba: 0xFFAA00FF),
-        comment:      Color(rgba: 0x888888FF),
-        type:         Color(rgba: 0xFFD080FF),
-        function:     Color(rgba: 0xFFA500FF),  // amber (= heading)
-        attribute:    Color(rgba: 0xFFC966FF),
-        variable:     Color(rgba: 0xF5F5F5FF),
-        constant:     Color(rgba: 0xFFAA00FF),
-        operatorColor:Color(rgba: 0xF5F5F5FF),
-        lineNumber:   Color(rgba: 0x6E5A2EFF),
-        lineHighlight:Color(rgba: 0x2A2210FF),
-        diffAdd:      Color(rgba: 0xCFCFCFFF),
-        diffRemove:   Color(rgba: 0x888888FF),
-        diffAddBg:    Color(rgba: 0x1A1A1AFF),
-        diffRemoveBg: Color(rgba: 0x141414FF)
-    )
-
-    /// Standard Erin Light — restrained palette tuned for the cream/dark-warm
-    /// reading theme. Token differentiation stays low-saturation so code
-    /// blocks remain calm inside the prose-oriented palette.
-    static let standardErinLightPalette = CodePalette(
-        background: nil,
-        plain:        Color(rgba: 0x2C2A26FF),  // = body
-        keyword:      Color(rgba: 0x6A4A87FF),  // muted plum
-        string:       Color(rgba: 0x2A6A52FF),  // forest teal
-        number:       Color(rgba: 0x8A4A1FFF),  // umber
-        comment:      Color(rgba: 0x8B8576FF),  // = tertiaryText, italic in render
-        type:         Color(rgba: 0x5A5034FF),  // olive
-        function:     Color(rgba: 0x1B4F8AFF),  // = link (deep blue)
-        attribute:    Color(rgba: 0xB0623EFF),  // = accent (terracotta)
-        variable:     Color(rgba: 0x2C2A26FF),
-        constant:     Color(rgba: 0x8A4A1FFF),
-        operatorColor:Color(rgba: 0x2C2A26FF),
-        lineNumber:   Color(rgba: 0xC0B49AFF),
-        lineHighlight:Color(rgba: 0xF0E9CFFF),
-        diffAdd:      Color(rgba: 0x4F7138FF),
-        diffRemove:   Color(rgba: 0x8C2A1AFF),
-        diffAddBg:    Color(rgba: 0xE3E5C9FF),
-        diffRemoveBg: Color(rgba: 0xF0DCD0FF)
-    )
-
-    /// Standard Erin Dark — warm-amber-on-navy palette tuned to match the cream
-    /// body color. The palette stays in a warm-cream / dusty-amber band with a
-    /// single muted-blue accent for functions so links/functions don't drift
-    /// into the body color.
-    static let standardErinDarkPalette = CodePalette(
-        background: nil,
-        plain:        Color(rgba: 0xE5DCC5FF),  // = body
-        keyword:      Color(rgba: 0xC99A4AFF),  // muted amber (= accent)
-        string:       Color(rgba: 0xD2BD8AFF),  // wheat — distinct from amber via lower saturation
-        number:       Color(rgba: 0xE8B270FF),  // soft cream-amber
-        comment:      Color(rgba: 0x847C6AFF),  // = tertiaryText, italic in render
-        type:         Color(rgba: 0xD2BD8AFF),
-        function:     Color(rgba: 0xA8C3E0FF),  // dusty pale blue — only cool note in the palette
-        attribute:    Color(rgba: 0xC9846AFF),  // warm peach
-        variable:     Color(rgba: 0xE5DCC5FF),
-        constant:     Color(rgba: 0xE8B270FF),
-        operatorColor:Color(rgba: 0xE5DCC5FF),
-        lineNumber:   Color(rgba: 0x52596CFF),
-        lineHighlight:Color(rgba: 0x252D40FF),
-        diffAdd:      Color(rgba: 0xC9C19AFF),  // brightness, not green
-        diffRemove:   Color(rgba: 0x847C6AFF),  // brightness, not red
-        diffAddBg:    Color(rgba: 0x222B1AFF),
-        diffRemoveBg: Color(rgba: 0x2A211AFF)
-    )
-
-    /// Twilight — pastel palette matching the cool navy bg + mint heading
-    /// + cream link. Low saturation throughout.
-    static let twilightPalette = CodePalette(
-        background: nil,
-        plain:        Color(rgba: 0xB0B5BCFF),  // = body
-        keyword:      Color(rgba: 0xF8B3B0FF),  // soft pink-cream
-        string:       Color(rgba: 0xA6E3B0FF),  // soft mint (in same family as the heading)
-        number:       Color(rgba: 0xFBD78DFF),  // warm cream
-        comment:      Color(rgba: 0x5B6168FF),  // = tertiaryText
-        type:         Color(rgba: 0xFFD580FF),  // cream (= link)
-        function:     Color(rgba: 0xA8C9F0FF),  // soft pastel blue
-        attribute:    Color(rgba: 0xC8B5E8FF),  // lilac
-        variable:     Color(rgba: 0xB0B5BCFF),
-        constant:     Color(rgba: 0xFBD78DFF),
-        operatorColor:Color(rgba: 0xF8B3B0FF),
-        lineNumber:   Color(rgba: 0x3F454CFF),
-        lineHighlight:Color(rgba: 0x1A2129FF),
-        diffAdd:      Color(rgba: 0xA6E3B0FF),
-        diffRemove:   Color(rgba: 0xF8B3B0FF),
-        diffAddBg:    Color(rgba: 0x122319FF),
-        diffRemoveBg: Color(rgba: 0x271419FF)
-    )
-}
-
 // MARK: - Catalog
 
 extension MDVTheme {
-    /// Themes are color palettes. Keep typography and article layout stable
-    /// across theme changes so switching palettes never reflows the document.
-    mutating func applySystemRenderingDefaults() {
-        let reference = Self.highContrast
-        bodyFontFamily = reference.bodyFontFamily
-        baseFontSize = reference.baseFontSize
-        paragraphLineSpacingEm = reference.paragraphLineSpacingEm
-        articleHorizontalPadding = reference.articleHorizontalPadding
-        articleMaxWidth = reference.articleMaxWidth
-        smartTypographyAllowed = reference.smartTypographyAllowed
-        h1SizeEm = reference.h1SizeEm
-        h2SizeEm = reference.h2SizeEm
-        h3SizeEm = reference.h3SizeEm
-        headingFontWeight = reference.headingFontWeight
-        strongFontWeight = reference.strongFontWeight
-        showH1Rule = reference.showH1Rule
-        showH2Rule = reference.showH2Rule
-        paragraphBottomSpacing = reference.paragraphBottomSpacing
-        h1TopSpacing = reference.h1TopSpacing
-        h1BottomSpacing = reference.h1BottomSpacing
-        h2TopSpacing = reference.h2TopSpacing
-        h2BottomSpacing = reference.h2BottomSpacing
-        h3TopSpacing = reference.h3TopSpacing
-        h3BottomSpacing = reference.h3BottomSpacing
-    }
-
     /// Approximation of GitHub's light/dark palette, hard-set to its light side.
     /// Acts as the sane default and the "I just want to read" choice.
     static let highContrast = MDVTheme(
@@ -512,16 +132,10 @@ extension MDVTheme {
         sidebarTint: Color(rgba: 0xFFFFFFFF),
         sidebarTintOpacity: 0.0,
         accent: Color(rgba: 0x1D6FE0FF),              // = link — High Contrast leans into system-blue territory
-        selectedText: Color(rgba: 0xFFFFFFFF),
-        codePalette: .githubLightDefault              // GitHub Light syntax: blue keywords, deep-blue strings, grey italic comments
+        selectedText: Color(rgba: 0xFFFFFFFF)
     )
 
-    /// "GitHub README, dark, all business" — compact, neutral, high density.
-    /// Tuned for technical reading (READMEs, internal docs), not long-form
-    /// prose. See TYPOGRAPHY.md → Charcoal section for the rationale.
-    /// "GitHub README, dark, all business" — compact, neutral, high density.
-    /// Tuned for technical reading (READMEs, internal docs), not long-form
-    /// prose. See TYPOGRAPHY.md → Charcoal section for the rationale.
+    /// Dark grey-blue palette for technical reading.
     static let charcoal = MDVTheme(
         id: "charcoal",
         name: "Charcoal",
@@ -539,37 +153,11 @@ extension MDVTheme {
         blockquoteBar: Color(rgba: 0x3B4252FF),       // neutral grey rule, not accent-blue
         sidebarTint: Color(rgba: 0x1B1B21FF),
         sidebarTintOpacity: 0.18,
-        baseFontSize: 16.5,                           // half-pt nudge for crisper SF Pro at this column width
-        paragraphLineSpacingEm: 0.25,                 // ≈1.46× — operational, not literary
-        articleHorizontalPadding: 48,                 // was 40 — per user spec; gives the page a real left/right margin
-        articleMaxWidth: 920,                         // wider measure than reading themes — technical docs scan better wider
-        h1SizeEm: 1.82,                               // = 30pt at 16.5 body
-        h2SizeEm: 1.45,                               // = 24pt — per user spec
-        h3SizeEm: 1.15,                               // = 19pt
-        showH1Rule: true,                             // faded rule under H1 for orientation
-        showH2Rule: false,                            // drop H2 rule
-        // Operational rhythm — tighter spacing for technical docs.
-        paragraphBottomSpacing: 11,
-        h1TopSpacing: 0,
-        h1BottomSpacing: 12,                          // was 14 — per user spec
-        h2TopSpacing: 22,                             // was 26 — per user spec
-        h2BottomSpacing: 13,                          // was 10 — per user spec
-        h3TopSpacing: 18,
-        h3BottomSpacing: 8,
         accent: Color(rgba: 0x2E7AEBFF),              // muted GitHub blue — calmer than system .accentColor for in-viewer affordances
-        selectedText: Color(rgba: 0xFFFFFFFF),
-        codePalette: .charcoalPalette                 // GitHub Dark — vivid token semantics against the cool grey-blue chrome
+        selectedText: Color(rgba: 0xFFFFFFFF)
     )
 
-    /// **Solarium Daylight** — Ethan Schoonover's canonical Solarized Light
-    /// palette wearing **Besley** (Owen Earl / Indestructible Type, OFL),
-    /// a slab-serif revival explicitly designed for sustained screen
-    /// reading. The Solarized base3 / base01 / base02 / blue / orange
-    /// values are unchanged from the original Solarized Light theme;
-    /// what's new is the typeface and a typography pass that gives the
-    /// slab serif room to breathe without going full long-form-reading
-    /// like Sevilla.
-    /// See TYPOGRAPHY.md → Solarium for each knob's rationale.
+    /// Ethan Schoonover's Solarized Light palette.
     static let solariumDaylight = MDVTheme(
         id: "solarium-daylight",
         name: "Solarium Daylight",
@@ -587,34 +175,11 @@ extension MDVTheme {
         blockquoteBar: Color(rgba: 0xCB4B16FF),       // Solarized orange
         sidebarTint: Color(rgba: 0xFDF6E3FF),
         sidebarTintOpacity: 0.55,
-        bodyFontFamily: .custom("Besley"),
-        // baseFontSize stays at the cross-theme default 16pt — Besley's
-        // x-height is generous enough that 16pt reads at the right "weight" for
-        // sustained reading without bumping like Sevilla had to (17pt to
-        // compensate for Alegreya's smaller x-height).
-        paragraphLineSpacingEm: 0.20,                 // ≈1.36× total — tight. Slab serifs have strong horizontal strokes that anchor each line visually, so they can take leading well below the cross-theme 0.30 default without feeling crowded. Tighter than Charcoal's operational 0.25; the goal is "dense article", not "long-form reading."
-        articleHorizontalPadding: 36,                 // slight pull-in from default 40 — gives the page presence without feeling cramped
-        articleMaxWidth: 720,                         // ≈78–82ch at 16pt Besley — between Sevilla's 620 (75ch, prose-comfort) and the 860pt default (95ch+, scannable). Slab serifs scan slightly wider than humanist serifs.
-        h1SizeEm: 1.55,                               // down from default 1.75 — Besley at heading sizes is visually dense already; the smaller scale reads as "article" not "magazine spread"
-        h2SizeEm: 1.28,                               // down from default 1.4 — same reasoning
-        h3SizeEm: 1.1,                                // down from default 1.15
-        // headingFontWeight + strongFontWeight stay at the cross-theme
-        // default `.semibold` — Besley SemiBold (weight 600, registered
-        // separately) is what we want for both. SwiftUI's font matcher resolves
-        // `.weight(.semibold)` against Besley's typographic-family table
-        // (name ID 16 = "Besley") and picks SemiBold cleanly.
         accent: Color(rgba: 0xCB4B16FF),              // Solarized orange — matches blockquoteBar
-        selectedText: Color(rgba: 0xFFFFFFFF),
-        codePalette: .solarizedLightPalette           // canonical Schoonover accents
+        selectedText: Color(rgba: 0xFFFFFFFF)
     )
 
-    /// Long-form reading theme using bundled Alegreya (a Spanish-tradition
-    /// serif designed by Juan Pablo del Peral, optimized for sustained text).
-    /// Warm parchment background — pure white tires the eyes — with soft
-    /// warm-brown text and azulejo-blue links. Tuned for sustained reading:
-    /// 17pt body, 1.55× leading, ~620pt fixed-width column (≈70ch at this
-    /// size), reduced heading scale, only H1 carries a (faded) rule.
-    /// See TYPOGRAPHY.md for the rationale behind each number.
+    /// Warm parchment and azulejo blue.
     static let sevilla = MDVTheme(
         id: "sevilla",
         name: "Sevilla",
@@ -632,36 +197,11 @@ extension MDVTheme {
         blockquoteBar: Color(rgba: 0xB0623EFF),       // terracotta
         sidebarTint: Color(rgba: 0xF4EFE3FF),
         sidebarTintOpacity: 0.55,
-        bodyFontFamily: .custom("Alegreya"),
-        baseFontSize: 17,
-        paragraphLineSpacingEm: 0.55,                 // total ≈ 1.6× — Alegreya needs air
-        articleHorizontalPadding: 30,                 // small breathing room when window is narrow
-        articleMaxWidth: 620,                         // ≈75–78ch at 17pt Alegreya — upper end of the comfort zone
-        h1SizeEm: 1.7,                                // down from 2.0 — let spacing carry hierarchy
-        h2SizeEm: 1.25,                               // down from 1.5
-        h3SizeEm: 1.1,                                // down from 1.25
-        showH1Rule: true,                             // single faded rule under H1 for orientation
-        showH2Rule: false,                            // remove H2 rule — too heavy in long-form
-        // Reading rhythm — slightly more generous spacing than Charcoal's operational rhythm.
-        paragraphBottomSpacing: 14,
-        h1TopSpacing: 28,
-        h1BottomSpacing: 18,
-        h2TopSpacing: 32,
-        h2BottomSpacing: 12,
-        h3TopSpacing: 22,
-        h3BottomSpacing: 8,
-        accent: Color(rgba: 0xB0623EFF),              // terracotta — the warm accent for in-viewer affordances (bookmark-hover stripe etc.)
-        selectedText: Color(rgba: 0xFFFFFFFF),
-        codePalette: .sevillaPalette                  // earth-tones — calm, lower-saturation, function color borrows the link's azulejo blue
+        accent: Color(rgba: 0xB0623EFF),              // terracotta
+        selectedText: Color(rgba: 0xFFFFFFFF)
     )
 
-    /// **Solarium Moonlight** — Solarized Dark wearing Besley. Same
-    /// typography as Solarium Daylight; only the palette flips. base03 bg,
-    /// base1 body, base2 heading; yellow accent + warm blockquote bar.
-    /// **Strong drops from tier 2 to tier 1** vs the old Solarized Dark
-    /// — Besley SemiBold has the heft to carry mid-paragraph emphasis on
-    /// the muted base1 body without needing the brightness lift SF Pro
-    /// semibold needed.
+    /// Solarized Dark with a yellow accent and blockquote bar.
     static let solariumMoonlight = MDVTheme(
         id: "solarium-moonlight",
         name: "Solarium Moonlight",
@@ -679,16 +219,8 @@ extension MDVTheme {
         blockquoteBar: Color(rgba: 0xB58900FF),       // Solarized yellow
         sidebarTint: Color(rgba: 0x002B36FF),
         sidebarTintOpacity: 0.32,
-        bodyFontFamily: .custom("Besley"),
-        paragraphLineSpacingEm: 0.20,
-        articleHorizontalPadding: 36,
-        articleMaxWidth: 720,
-        h1SizeEm: 1.55,
-        h2SizeEm: 1.28,
-        h3SizeEm: 1.1,
         accent: Color(rgba: 0xB58900FF),              // Solarized yellow
-        selectedText: Color(rgba: 0x002B36FF),
-        codePalette: .solarizedDarkPalette
+        selectedText: Color(rgba: 0x002B36FF)
     )
 
     /// Amber-on-black CRT vibe: pure black background, hi-vis amber for headings,
@@ -710,10 +242,8 @@ extension MDVTheme {
         blockquoteBar: Color(rgba: 0xFFA500FF),
         sidebarTint: Color(rgba: 0x000000FF),
         sidebarTintOpacity: 0.30,
-        smartTypographyAllowed: false,    // CRT terminals printed straight quotes — curling them breaks the era cue
         accent: Color(rgba: 0xFFA500FF),  // amber — leans into the CRT vibe
-        selectedText: Color(rgba: 0x000000FF),
-        codePalette: .phosphorPalette     // monochrome amber, brightness-only differentiation. No green or red.
+        selectedText: Color(rgba: 0x000000FF)
     )
 
     /// Deep navy, mint heading, cream link — a calm low-light palette.
@@ -735,13 +265,10 @@ extension MDVTheme {
         sidebarTint: Color(rgba: 0x0A0F14FF),
         sidebarTintOpacity: 0.32,
         accent: Color(rgba: 0xFFD580FF),  // cream — the warm side of the palette, matches the link
-        selectedText: Color(rgba: 0x0A0F14FF),
-        codePalette: .twilightPalette     // pastels: pink-cream keywords, soft mint strings, lilac attributes — matches the navy/mint/cream palette
+        selectedText: Color(rgba: 0x0A0F14FF)
     )
 
-    /// Light-mode Standard Erin palette: warm cream page, warm dark text, and a
-    /// restrained terracotta accent. Typography is normalized by
-    /// `applySystemRenderingDefaults()` so this behaves as a color palette.
+    /// Warm cream and terracotta.
     static let standardErinLight = MDVTheme(
         id: "standard-erin-light",
         name: "Standard Erin Light",
@@ -760,12 +287,10 @@ extension MDVTheme {
         sidebarTint: Color(rgba: 0xFBF7E8FF),
         sidebarTintOpacity: 0.55,
         accent: Color(rgba: 0xB0623EFF),              // terracotta
-        selectedText: Color(rgba: 0xFFFFFFFF),
-        codePalette: .standardErinLightPalette
+        selectedText: Color(rgba: 0xFFFFFFFF)
     )
 
     /// Dark variant of Standard Erin: deep navy background with warm cream text.
-    /// Typography is normalized by `applySystemRenderingDefaults()`.
     static let standardErinDark = MDVTheme(
         id: "standard-erin-dark",
         name: "Standard Erin Dark",
@@ -784,8 +309,7 @@ extension MDVTheme {
         sidebarTint: Color(rgba: 0x1B2233FF),
         sidebarTintOpacity: 0.32,
         accent: Color(rgba: 0xC99A4AFF),
-        selectedText: Color(rgba: 0x1B2233FF),
-        codePalette: .standardErinDarkPalette
+        selectedText: Color(rgba: 0x1B2233FF)
     )
 
     static let all: [MDVTheme] = [
@@ -977,12 +501,6 @@ final class ThemeManager: ObservableObject {
         }
     }
 
-    /// Pick a concrete theme. Use `setSelection(_:)` with `systemID` for
-    /// the follow-the-system option.
-    func set(_ theme: MDVTheme) {
-        setSelection(theme.id)
-    }
-
     func setSelection(_ id: String) {
         previewedTheme = nil
         let validID = id == Self.systemID || availableThemes.contains(where: { $0.id == id })
@@ -1152,7 +670,6 @@ final class ThemeManager: ObservableObject {
 
     private func resolve(theme source: MDVTheme, fontID: String) -> MDVTheme {
         var theme = source
-        theme.applySystemRenderingDefaults()
         if fontID != MDVFontOption.themeDefaultID, let option = MDVFontOption.byID(fontID) {
             theme.bodyFontFamily = option.family
             theme.baseFontSize += option.baseFontSizeAdjustment

@@ -16,8 +16,8 @@
   --mdv-mono-font: "SF Mono", Menlo, Consolas, monospace;
   --mdv-font-size: 17px;
   --mdv-line-height: 1.58;
-  --mdv-article-max: 940px;
-  --mdv-article-padding: 48px;
+  --mdv-article-max: 1040px;
+  --mdv-article-padding: 40px;
 }
 
 @font-face {
@@ -134,22 +134,11 @@ body {
   padding: 28px var(--mdv-article-padding) 80px;
 }
 
-#article.align-left {
-  width: 100%;
-  max-width: none;
-  margin-left: 0;
-  margin-right: 0;
-}
-
 .mdv-block {
   border-radius: 4px;
   padding: 2px 6px;
   margin: 0 0 8px;
   scroll-margin-top: 18px;
-}
-
-.mdv-block.mdv-hover {
-  background: color-mix(in srgb, var(--mdv-accent) 7%, transparent);
 }
 
 .mdv-mark {
@@ -336,12 +325,8 @@ body.mdv-exporting .mdv-copy-button {
   display: none !important;
 }
 
-body.mdv-exporting .mdv-block.mdv-hover,
 body.mdv-exporting .mdv-mark {
   background: transparent !important;
-}
-
-body.mdv-exporting .mdv-mark {
   color: inherit !important;
 }
 

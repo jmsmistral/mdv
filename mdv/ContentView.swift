@@ -21,23 +21,10 @@ struct ContentView: View {
     @EnvironmentObject var wiki: WikiManager
     @EnvironmentObject var bookmarks: BookmarksManager
     @EnvironmentObject var themes: ThemeManager
-    let initialURL: URL?
-
-    init(initialURL: URL? = nil) {
-        self.initialURL = initialURL
-    }
 
     @State private var selectedEntry: WikiDocument?
 
-    // Source of truth for the open document. `ParsedDocument` parses
-    // `blocks` and `tocHeadings` once on construction; `rawMarkdown`
-    // below is a thin getter/setter over `document.raw` so every
-    // existing call site keeps the same shape. Before this, `blocks`
-    // and `tocHeadings` were computed properties that re-split the
-    // entire raw string on every access — and `.modifier(BlockTextSelection(
-    // isHeading: isHeadingBlock(idx)))` per row meant a scroll tick did
-    // O(N) full re-parses, pegging the main thread on
-    // GraphHost.flushTransactions.
+    // Parse blocks and headings once whenever the Markdown source changes.
     @State private var document: ParsedDocument = .empty
     private var rawMarkdown: String {
         get { document.raw }
@@ -110,11 +97,6 @@ struct ContentView: View {
     // External editor (Edit button in toolbar)
     @AppStorage("mdv_editor_app_path") private var editorAppPath: String = ""
 
-    /// User preference for SmartyPants-style typography. Default on. The
-    /// effective state is gated by the current theme's
-    /// `smartTypographyAllowed` flag — see `smartTypographyEnabled`.
-    @AppStorage("mdv_smart_typography") private var userSmartTypography: Bool = true
-
     /// Whether `http(s)` images in markdown are fetched. Default off — a
     /// markdown viewer probably shouldn't be talking to arbitrary remote
     /// servers without consent (privacy + tracking-pixel hygiene). Toggle
@@ -126,7 +108,7 @@ struct ContentView: View {
     /// fresh content into the viewer automatically.
     @State private var fileWatcher = FileWatcher()
 
-    /// Browser-style back stack. Each entry pairs a HistoryEntry with the
+    /// Browser-style back stack. Each entry pairs a wiki document with the
     /// top-visible block index at the moment we left, so ⌘H restores
     /// both the file *and* the scroll position. Pushed by every
     /// navigation that changes the current view: cross-doc link clicks,
@@ -162,28 +144,8 @@ struct ContentView: View {
     @State private var bookmarksDividerHovered = false
     @State private var dropTargetBookmarkID: Int64? = nil
 
-    /// Block-indices currently visible in the markdown viewport. Updated via
-    /// each block's .onAppear / .onDisappear. The minimum is the topmost
-    /// visible block, which is what we anchor a new bookmark to.
-    @State private var visibleBlocks: Set<Int> = []
-
-    // Heading-click copy. Clicking a heading copies that heading's full
-    // section (heading + content down to the next same-or-higher-level
-    // heading) as raw markdown source. `flashingBlocks` paints a brief
-    // accent fill on each block in the just-copied section as visual
-    // confirmation, then auto-clears. Normal click-drag still selects
-    // text via `.textSelection(.enabled)` — block-level selection is
-    // intentionally gone (annoying in practice when you actually wanted
-    // to grab a phrase).
-    @State private var flashingBlocks: Set<Int> = []
-    /// Workitem for the flash-clear timer, kept around so re-clicks can
-    /// cancel and restart cleanly (otherwise rapid clicks would race the
-    /// clear of an earlier flash).
-    @State private var flashClearWork: DispatchWorkItem? = nil
-    /// Block the mouse is currently hovering. Drives the bookmark-anchor
-    /// indicator (subtle accent stripe + tint) so the user can see what
-    /// ⌘D will bookmark — there's no caret in a viewer.
-    @State private var hoveredBlock: Int? = nil
+    /// Most recent top block reported by the web renderer.
+    @State private var topVisibleBlock = 0
     /// When non-nil, the markdown view scrolls to this block on next layout.
     /// Used after loading a file via a bookmark / ⌘0 to land on the anchor.
     @State private var pendingAnchorBlock: Int? = nil
@@ -513,7 +475,6 @@ struct ContentView: View {
         .modifier(NotificationHandlers(
             createMarkdownFile: createMarkdownFile,
             openFile: openFileDialog,
-            openFileInNewWindow: openFileDialogInNewWindow,
             openURLInWindow: { url in openURLInCurrentWindow(url) },
             findInDocument: {
                 if shouldRouteToGlobalSearch() { focusGlobalSearch() } else { openFind() }
@@ -566,23 +527,7 @@ struct ContentView: View {
             tocSelectionUnlockWork = nil
             tocSelectionLock = nil
             tocSelectedBlock = nil
-            // Drop any in-progress copy flash on doc swap — block indices
-            // no longer refer to the same content.
-            flashClearWork?.cancel()
-            flashingBlocks = []
-            // Visible-block tracking carries indices from the leaving doc.
-            // We can't just `removeAll()`: SwiftUI's `ForEach(id: \.offset)`
-            // keeps blocks with the same offset mounted across a doc swap,
-            // so their `.onAppear` does NOT refire on the new doc — wiping
-            // the set leaves it permanently empty for indices that share
-            // identity with the old doc, and `topVisibleBlock` collapses
-            // to 0 even when the user is reading mid-document. Instead,
-            // drop only the indices that don't exist in the new doc; the
-            // surviving entries correctly reflect blocks still on screen
-            // (because their views were never unmounted), and SwiftUI's
-            // `.onAppear` / `.onDisappear` will manage the rest as the
-            // user scrolls.
-            visibleBlocks = visibleBlocks.filter { $0 < blocks.count }
+            if topVisibleBlock >= blocks.count { topVisibleBlock = 0 }
             // Anchor precedence on a new document load:
             //   1. bookmark / placeholder jump (pendingPostLoadAnchor)
             //   2. fragment link click (pendingFragment)
@@ -659,9 +604,7 @@ struct ContentView: View {
             paneTracker.sidebarRightEdge = sidebarCollapsed ? 0 : sidebarWidth + sidebarDividerWidth
             paneTracker.install()
             keyMonitor.install(onEscape: { handleEscapeShortcut() })
-            if let url = initialURL {
-                loadFile(url)
-            } else if !attemptedRootRestore {
+            if !attemptedRootRestore {
                 attemptedRootRestore = true
                 switch wiki.restoreLastDirectory() {
                 case .restored:
@@ -1812,7 +1755,6 @@ struct ContentView: View {
                 emptyState
             } else {
                 MarkdownWebView(
-                    markdown: rawMarkdown,
                     blocks: blocks,
                     theme: themes.current,
                     fontScale: themes.fontScale,
@@ -1824,11 +1766,10 @@ struct ContentView: View {
                     currentMatchIndex: currentMatchIndex,
                     findScrollNonce: findScrollNonce,
                     scrollTarget: tocScrollTrigger ?? pendingAnchorBlock,
-                    fragmentTarget: nil,
                     focusRequest: articleFocusRequest,
                     pdfExportRequest: pdfExportRequest,
                     onTopBlockChanged: { idx in
-                        visibleBlocks = [idx]
+                        topVisibleBlock = idx
                         if tocSelectionLock == nil {
                             tocSelectedBlock = tocHeadingBlock(forVisibleBlock: idx)
                         }
@@ -1888,24 +1829,6 @@ struct ContentView: View {
         .onChange(of: themes.fontScale) { _ in showZoomHUD() }
         .animation(.easeOut(duration: 0.20), value: isSearching)
         .animation(.easeOut(duration: 0.18), value: zoomHUDVisible)
-    }
-
-    private func articleWidth(for viewportWidth: CGFloat) -> CGFloat {
-        guard let themeWidth = themes.current.articleMaxWidth else { return .infinity }
-        guard viewportWidth > 0 else { return themeWidth }
-
-        let wideBreakpoint = max(themeWidth + 360, 1400)
-        guard viewportWidth >= wideBreakpoint else { return themeWidth }
-
-        let expandedWidth = viewportWidth - 320
-        let wideCap: CGFloat = 1600
-        return min(max(themeWidth, expandedWidth), wideCap)
-    }
-
-    private func articleContentWidth(for viewportWidth: CGFloat) -> CGFloat {
-        let width = articleWidth(for: viewportWidth)
-        let resolvedWidth = width.isFinite ? width : viewportWidth
-        return max(1, resolvedWidth - (themes.current.articleHorizontalPadding * 2) - 12)
     }
 
     /// macOS volume/brightness-style transient indicator. Centered over
@@ -2043,53 +1966,6 @@ struct ContentView: View {
     }
 
     private var blocks: [String] { document.blocks }
-
-    // MARK: - Section copy
-
-    /// True if the block at `idx` is an ATX heading (`#`, `##`, `###`).
-    private func isHeadingBlock(_ idx: Int) -> Bool {
-        tocHeadings.contains(where: { $0.blockIndex == idx })
-    }
-
-    /// Range of blocks that make up the section starting at the heading
-    /// in `idx` — heading included, ending at the next heading of the
-    /// *same or higher* level (or end of document). Mirrors how readers
-    /// think about "this section": H2 ends at the next H2 or H1, not at
-    /// the next H3.
-    private func sectionRange(forHeadingAt idx: Int) -> Range<Int> {
-        guard let h = tocHeadings.first(where: { $0.blockIndex == idx }) else {
-            return idx..<idx + 1
-        }
-        let endIdx = tocHeadings.first(where: {
-            $0.blockIndex > idx && $0.level <= h.level
-        })?.blockIndex ?? blocks.count
-        return idx..<endIdx
-    }
-
-    /// One-shot: copy the section starting at `idx` to the pasteboard
-    /// (joined by `\n\n` so it round-trips back into another markdown
-    /// doc), then briefly paint the section's blocks with the accent tint
-    /// as visual confirmation. The flash auto-clears after 0.6s; a
-    /// re-click cancels and restarts the clear so rapid copies don't
-    /// race each other.
-    private func copySection(headingAt idx: Int) {
-        let span = sectionRange(forHeadingAt: idx)
-        let text = span.compactMap { i in
-            i < blocks.count ? blocks[i] : nil
-        }.joined(separator: "\n\n")
-        guard !text.isEmpty else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-
-        // Visual confirmation flash.
-        flashClearWork?.cancel()
-        flashingBlocks = Set(span)
-        let work = DispatchWorkItem {
-            flashingBlocks = []
-        }
-        flashClearWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
-    }
 
     // MARK: - Table of Contents
 
@@ -3254,13 +3130,6 @@ struct ContentView: View {
         }
     }
 
-    /// Whether to apply SmartyPants-style typography on the next render.
-    /// Honors both the user's preference and the active theme's opt-out
-    /// (Phosphor and Standard Erin Light/Dark force this off).
-    private var smartTypographyEnabled: Bool {
-        userSmartTypography && themes.current.smartTypographyAllowed
-    }
-
     /// Directory the currently-loaded markdown file lives in. Relative
     /// image URLs in `![alt](path)` are resolved against this so an
     /// adjacent `diagram.png` works the same as it does in any other
@@ -3810,10 +3679,6 @@ struct ContentView: View {
         loadFile(url)
     }
 
-    private func openFileDialogInNewWindow() {
-        openFileDialog()
-    }
-
     private func openURLInCurrentWindow(_ url: URL) {
         if HelpManager.isHelpURL(url) {
             openHelpDocument(url)
@@ -3832,23 +3697,6 @@ struct ContentView: View {
             )
         }
         loadFile(url)
-    }
-
-    private func spawnNewWindow(with url: URL) {
-        let view = ContentView(initialURL: url)
-            .environmentObject(wiki)
-            .environmentObject(bookmarks)
-            .environmentObject(themes)
-            .frame(minWidth: 760, minHeight: 520)
-        let hosting = NSHostingController(rootView: view)
-        let window = NSWindow(contentViewController: hosting)
-        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-        window.toolbarStyle = .unified
-        window.titleVisibility = .visible
-        window.setContentSize(NSSize(width: 1080, height: 720))
-        window.title = url.lastPathComponent
-        window.center()
-        window.makeKeyAndOrderFront(nil)
     }
 
     private func loadFile(_ url: URL) {
@@ -3960,12 +3808,6 @@ struct ContentView: View {
         return bookmarks.hasAnyBookmark(forPath: path)
     }
 
-    /// Index of the topmost block currently visible in the markdown viewport.
-    /// Falls back to 0 if nothing has reported visible yet.
-    private var topVisibleBlock: Int {
-        visibleBlocks.min() ?? 0
-    }
-
     /// Compute a human-readable title for a block: nearest preceding ATX heading
     /// if there is one within reach, else the block's own first 40 chars.
     private func bookmarkTitle(forBlockAt index: Int) -> String {
@@ -3996,24 +3838,9 @@ struct ContentView: View {
         return String(cleaned.prefix(60))
     }
 
-    private func currentAnchorTitle() -> String {
-        bookmarkTitle(forBlockAt: topVisibleBlock)
-    }
-
-    private func currentBlockFingerprint() -> String {
-        let docBlocks = self.blocks
-        let idx = max(0, min(topVisibleBlock, docBlocks.count - 1))
-        guard idx < docBlocks.count else { return "" }
-        return bookmarkFingerprint(forBlock: docBlocks[idx])
-    }
-
     private func addBookmarkAtCurrentSpot() {
         guard let entry = selectedEntry else { return }
-        // Prefer whatever block the user is currently pointing at. The hover
-        // highlight is the "you'll bookmark here" indicator; if no block is
-        // hovered (e.g. user pressed ⌘D from a non-mouse path), fall back to
-        // the topmost-visible block.
-        let block = hoveredBlock ?? topVisibleBlock
+        let block = topVisibleBlock
         let docBlocks = blocks
         let fp = (block < docBlocks.count) ? bookmarkFingerprint(forBlock: docBlocks[block]) : ""
         let added = bookmarks.add(
@@ -4123,7 +3950,7 @@ struct ContentView: View {
     /// ⇧⌘0: capture current spot as the placeholder. Overwrites any prior value.
     private func setPlaceholder() {
         guard let entry = selectedEntry else { return }
-        let block = hoveredBlock ?? topVisibleBlock
+        let block = topVisibleBlock
         let docBlocks = blocks
         let fp = (block < docBlocks.count) ? bookmarkFingerprint(forBlock: docBlocks[block]) : ""
         placeholder = PlaceholderAnchor(
@@ -4189,16 +4016,7 @@ struct ContentView: View {
         }
     }
 
-    /// Persist the current scroll anchor for `entry`. Reads
-    /// `topVisibleBlock` (== `visibleBlocks.min()`). `visibleBlocks` is
-    /// safe to read here: it's only wiped by the `.onChange(of: rawMarkdown)`
-    /// handler, which fires on the *next* runloop tick after
-    /// `loadCurrentEntry` mutates `rawMarkdown`, well after we've
-    /// already saved.
-    ///
-    /// Caller must invoke this BEFORE any code path that mutates `rawMarkdown`
-    /// for a different file — otherwise `blocks` will already reflect the
-    /// new file and the fingerprint will be wrong.
+    /// Save the anchor before switching files so the fingerprint uses the leaving document.
     private func persistScrollPosition(for entry: WikiDocument) {
         let docBlocks = blocks
         let idx = topVisibleBlock
@@ -4368,24 +4186,6 @@ fileprivate func stripInlineMarkdown(_ s: String) -> String {
         options: .regularExpression
     )
     return out.trimmingCharacters(in: .whitespaces)
-}
-
-/// Per-block text-selection gating. Prose blocks have `.enabled` so the
-/// user can drag-copy phrases as normal. Heading blocks have `.disabled`
-/// so the parent `.textSelection(.enabled)` doesn't intercept clicks —
-/// otherwise the heading-single-click copy handler never fires. Lifted
-/// to a standalone modifier because inlining the conditional inside the
-/// `ForEach` blew the SwiftUI type-checker's expression-complexity
-/// budget for the surrounding view.
-private struct BlockTextSelection: ViewModifier {
-    let isHeading: Bool
-    func body(content: Content) -> some View {
-        if isHeading {
-            content.textSelection(.disabled)
-        } else {
-            content.textSelection(.enabled)
-        }
-    }
 }
 
 // MARK: - Find text field
@@ -4565,25 +4365,6 @@ private struct ToolbarPickerRow: View {
     }
 }
 
-struct VisualEffectView: NSViewRepresentable {
-    let material: NSVisualEffectView.Material
-    let blendingMode: NSVisualEffectView.BlendingMode
-
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = material
-        view.blendingMode = blendingMode
-        view.state = .followsWindowActiveState
-        view.isEmphasized = true
-        return view
-    }
-
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {
-        nsView.material = material
-        nsView.blendingMode = blendingMode
-    }
-}
-
 // MARK: - Window accessor
 
 /// Hands the host NSWindow back to a SwiftUI closure once it's attached,
@@ -4669,7 +4450,6 @@ private struct PaneResizeHandle: NSViewRepresentable {
 private struct NotificationHandlers: ViewModifier {
     let createMarkdownFile: () -> Void
     let openFile: () -> Void
-    let openFileInNewWindow: () -> Void
     let openURLInWindow: (URL) -> Void
     let findInDocument: () -> Void
     let searchHistory: () -> Void
@@ -4689,7 +4469,6 @@ private struct NotificationHandlers: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: .toggleSidebar)) { _ in toggleSidebar() }
             .onReceive(NotificationCenter.default.publisher(for: .createMarkdownFile)) { _ in createMarkdownFile() }
             .onReceive(NotificationCenter.default.publisher(for: .openFile)) { _ in openFile() }
-            .onReceive(NotificationCenter.default.publisher(for: .openFileInNewWindow)) { _ in openFileInNewWindow() }
             .onReceive(NotificationCenter.default.publisher(for: .openURLInWindow)) { notif in
                 if let url = notif.object as? URL { openURLInWindow(url) }
             }

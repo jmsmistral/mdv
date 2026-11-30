@@ -26,8 +26,8 @@ Top-level state objects:
 - `BookmarksManager`: bookmarks filtered to the active wiki root.
 - `ThemeManager`: active theme and font scaling.
 
-`mdvApp` also owns app-level settings through `@AppStorage`, including smart
-typography, remote image loading, and sidebar collapse state. Menu commands are
+`mdvApp` also owns app-level settings through `@AppStorage`, including
+remote image loading and sidebar collapse state. Menu commands are
 bridged into the view layer with `NotificationCenter` notifications.
 
 `ContentView` is the main application surface. It owns view-local state for:
@@ -228,9 +228,9 @@ possibly incorrect location.
 The native SwiftUI shell delegates the article body to `MarkdownWebView`, a
 bundled `WKWebView` renderer. `ContentView` still owns document loading,
 navigation, search state, bookmarks, table of contents data, themes, and file
-watching. The web renderer receives the raw Markdown, parsed mdv block list,
-theme colors, font scale, current document path, wiki root, and remote-image
-setting through a Swift-to-JavaScript payload.
+watching. The web renderer receives the Markdown blocks, theme colors,
+reading font and scale, document directory, remote-image setting, and
+document-find state through a Swift-to-JavaScript payload.
 
 `MarkdownWebView.Coordinator` installs a window-local keyboard monitor while
 the article owns keyboard focus. Plain `j` and `k` events are translated into
@@ -261,7 +261,7 @@ Core rendering dependencies:
 - MathJax 3 SVG output for TeX/LaTeX math.
 - `markdown-it` for Markdown parsing.
 - DOMPurify for sanitized raw HTML support.
-- Highlight.js for fenced code blocks.
+- Highlight.js for fenced code blocks, with GitHub light and dark stylesheets.
 - Mermaid for fenced `mermaid` diagrams.
 
 `renderer.js` renders one wrapper per parsed mdv block:
@@ -342,7 +342,7 @@ fences.
 ### Images
 
 Markdown image URLs are resolved by `renderer.js` using the current document
-directory and wiki root from Swift. Local images are rewritten to the custom
+directory from Swift. Local images are rewritten to the custom
 `mdv-file://` scheme and served by `MDVFileSchemeHandler`.
 
 Behavior:
@@ -368,7 +368,7 @@ The coordinator queues the request until `renderer.js` reports the current
 render ready. Renderer readiness includes both MathJax and Mermaid; export
 preparation additionally waits for bundled fonts and for rendered images to
 load or reach a bounded timeout. A temporary `mdv-exporting` body class removes
-copy controls and transient hover/find backgrounds without changing the active
+fence copy controls and find highlights without changing the active
 theme or article layout. The coordinator invokes this asynchronous preparation
 through `WKWebView.callAsyncJavaScript`, which awaits the renderer Promise and
 bridges only its resolved geometry dictionary back to Swift. It passes that
@@ -397,16 +397,14 @@ the wiki manually with the sidebar refresh button or menu/toolbar action.
 
 `mdv/ThemeManager.swift` defines `MDVTheme` values, the editable theme catalog,
 the selectable font catalog, and app-level typography configuration. Themes are
-color palettes. Before a theme is exposed for rendering, `ThemeManager`
-normalizes typography and article layout to the System reference so changing
-themes does not reflow the document. Themes control:
+color palettes. The renderer stylesheet sets the article layout. The same
+reading font and metrics apply across palettes. Themes control:
 
 - document background and text colors;
 - sidebar tint;
 - the selected-row foreground paired with the accent color in the wiki sidebar
   and document inspector;
-- code highlighting palette;
-- smart typography eligibility through the normalized System reference.
+- light or dark appearance for syntax highlighting.
 
 The palette toolbar button opens a temporary right-side theme editor instead of
 a popover. It takes visual precedence over the table-of-contents/bookmarks
@@ -453,8 +451,8 @@ Palette-only edits call `renderer.updateTheme(...)` to update CSS variables
 without reparsing Markdown or rerunning MathJax. Strong-text and blockquote-bar
 colors are included in that payload alongside the existing renderer colors.
 
-The rendered article width, padding, body font, heading weights, heading scale,
-and block spacing are stable across themes.
+The renderer CSS gives the article a 1040px maximum width and 40px horizontal
+padding. Heading sizes, weights, and block spacing also come from the stylesheet.
 
 Font selection is a persisted global override managed by `ThemeManager`. The
 toolbar font menu can either follow the active theme default or select a
@@ -508,8 +506,8 @@ This runs:
 1. `swift build -c debug`.
 2. Locates the built `mdv` executable.
 3. Creates `build/mdv.app`.
-4. Copies executable, `Info.plist`, icon, fonts, syntax query files, CLI helper,
-   and help document.
+4. Copies the executable, `Info.plist`, icon, fonts and licenses, `WebAssets`,
+   CLI helper, and help document.
 5. Applies ad-hoc code signing.
 
 Renderer regression check:
@@ -566,7 +564,6 @@ Important persisted locations and keys:
 - Materialized help file: `~/Library/Application Support/mdv/Help.md`.
 - Last wiki root: `mdv_wiki_root_path`.
 - Last selected wiki document: `mdv_wiki_selected_path`.
-- Smart typography: `mdv_smart_typography`.
 - Remote images: `mdv_load_remote_images`.
 - Active theme: `mdv_theme_id`.
 - Custom themes: `mdv_theme_definitions`.
